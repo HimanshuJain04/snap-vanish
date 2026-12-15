@@ -1,7 +1,7 @@
 # snap-vanish
 Snap your fingers on camera and turn to dust in Meet, Zoom, Teams or Discord
 
-Work in progress. Right now the repo has the snap test: a camera window that draws your hand landmarks and flashes SNAP when it sees a finger snap. The cutout, the dust effect and the virtual camera come next.
+Work in progress. Right now the repo has two parts. The snap test is a camera window that draws your hand landmarks and flashes SNAP when it sees a finger snap. `snap-vanish` cuts you out over a background picture and sends that video to the OBS Virtual Camera, so meeting apps can use it. The dust effect comes next.
 
 ## Setup
 
@@ -39,6 +39,22 @@ uv run snap-test --replay tests/recordings/*.jsonl
 ```
 
 Every file in `tests/recordings/` also runs as a test case in `uv run pytest`.
+
+## Cutout on the virtual camera
+
+One-time setup:
+
+1. Install [OBS](https://obsproject.com/) 30 or later (`brew install --cask obs`).
+2. Open OBS, click Start Virtual Camera, then Stop Virtual Camera, and quit OBS. macOS may ask you to allow a system extension in System Settings.
+3. In each meeting app (Google Meet, Zoom, Microsoft Teams, Discord), choose "OBS Virtual Camera" as the camera and turn off background blur and background replacement. snap-vanish draws the background itself.
+
+Then run:
+
+```sh
+uv run snap-vanish --background ~/Pictures/office.jpg
+```
+
+Without `--background` the background is plain gray. The preview window is mirrored and shows hand landmarks and fps; `d` hides that overlay and `q` quits. The virtual camera always gets the plain, unmirrored picture. `--no-virtual-camera` runs the preview alone, without OBS.
 
 ## Development
 
