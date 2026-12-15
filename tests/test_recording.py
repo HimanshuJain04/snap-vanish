@@ -127,8 +127,17 @@ def test_non_utf8_file_is_a_format_error(tmp_path: Path) -> None:
         {"fps": "60"},
         {"width": 0},
         {"fps": float("nan")},
+        {"fps": 10**400},
     ],
-    ids=["count-as-text", "negative-count", "bool-width", "fps-as-text", "zero-width", "nan-fps"],
+    ids=[
+        "count-as-text",
+        "negative-count",
+        "bool-width",
+        "fps-as-text",
+        "zero-width",
+        "nan-fps",
+        "huge-fps",
+    ],
 )
 def test_header_with_wrong_field_types_is_rejected(
     tmp_path: Path, bad_field: dict[str, object]
@@ -138,6 +147,22 @@ def test_header_with_wrong_field_types_is_rejected(
 
     with pytest.raises(RecordingFormatError, match=r"header\.jsonl:1"):
         read_recording(path)
+
+
+def test_unknown_camera_fps_is_recorded_as_zero(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+    header = RecordingHeader(label="snap", expected_snaps=0, width=1280, height=720, fps=0.0)
+
+    with RecordingWriter(path, header) as writer:
+        writer.write(Frame(timestamp_ms=0, hands=[]))
+        writer.mark_complete()
+
+    assert read_recording(path)[0] == header
+
+
+def test_invalid_header_is_rejected_before_recording_starts(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="width"):
+        RecordingHeader(label="snap", expected_snaps=0, width=0, height=720, fps=60.0)
 
 
 def test_file_created_during_session_is_not_overwritten(tmp_path: Path) -> None:

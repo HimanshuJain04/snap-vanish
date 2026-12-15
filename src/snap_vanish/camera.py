@@ -1,6 +1,6 @@
 import logging
 import time
-from typing import Any, Protocol
+from typing import Protocol
 
 import cv2
 import numpy as np
@@ -18,7 +18,7 @@ Image = NDArray[np.uint8]
 
 
 class FrameSource(Protocol):
-    def read(self) -> tuple[bool, Any]: ...
+    def read(self) -> tuple[bool, object]: ...
 
 
 CAMERA_PERMISSION_HINT = (

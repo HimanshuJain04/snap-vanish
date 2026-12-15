@@ -29,6 +29,14 @@ class RecordingHeader:
     height: int
     fps: float
 
+    def __post_init__(self) -> None:
+        if self.expected_snaps < 0:
+            raise ValueError("expected_snaps must be 0 or more")
+        if self.width <= 0 or self.height <= 0:
+            raise ValueError("width and height must be positive")
+        if not math.isfinite(self.fps) or self.fps < 0:
+            raise ValueError("fps must be a finite number, 0 when the camera does not report it")
+
 
 def encode_frame(frame: Frame) -> str:
     return json.dumps(
@@ -52,12 +60,6 @@ def decode_header(line: str) -> RecordingHeader:
         value = raw[name]
         if isinstance(value, bool) or not isinstance(value, allowed):
             raise ValueError(f"{name} has the wrong type: {value!r}")
-    if raw["expected_snaps"] < 0:
-        raise ValueError("expected_snaps must be 0 or more")
-    if raw["width"] <= 0 or raw["height"] <= 0:
-        raise ValueError("width and height must be positive")
-    if not math.isfinite(raw["fps"]) or raw["fps"] <= 0:
-        raise ValueError("fps must be a positive number")
     return RecordingHeader(**{**raw, "fps": float(raw["fps"])})
 
 
@@ -95,9 +97,13 @@ class RecordingWriter:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        self._file.close()
+        try:
+            self._file.close()
+        except OSError:
+            self._partial.unlink(missing_ok=True)
+            raise
         if exc_type is not None or not self._is_complete:
-            self._partial.unlink()
+            self._partial.unlink(missing_ok=True)
             logger.warning("discarded incomplete recording %s", self._path)
             return
         if self._path.exists():
@@ -127,7 +133,7 @@ def read_recording(path: Path) -> tuple[RecordingHeader, list[Frame]]:
 
     try:
         header = decode_header(lines[0])
-    except (json.JSONDecodeError, ValueError) as error:
+    except (json.JSONDecodeError, ValueError, OverflowError) as error:
         raise RecordingFormatError(f"{path}:1: bad header: {error}") from error
 
     frames = []
