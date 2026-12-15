@@ -25,7 +25,7 @@ Snap with either hand. The window shows each hand's phase (`idle`, `touching`, `
 
 ### Recording gestures for tuning
 
-Recordings store only the 21 hand landmarks per frame, no video. Snap a known number of times, or do a non-snap gesture with `--expect 0`:
+Recordings store only the 21 hand landmarks per frame, no video. Snap a known number of times, or do a non-snap gesture with `--expect 0`, then quit with `q`. The file is kept only on a `q` or Esc quit; Ctrl+C or a camera dropout discards it. An existing file is never overwritten.
 
 ```sh
 uv run snap-test --record tests/recordings/snap_1.jsonl --expect 10

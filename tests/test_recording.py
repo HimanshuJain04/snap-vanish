@@ -1,9 +1,19 @@
+import json
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from snap_vanish.hands import LANDMARK_COUNT, Frame, Hand
-from snap_vanish.recording import RecordingHeader, RecordingWriter, read_recording
+from snap_vanish.recording import (
+    RecordingFormatError,
+    RecordingHeader,
+    RecordingWriter,
+    read_recording,
+)
+
+HEADER = RecordingHeader(label="snap", expected_snaps=2, width=1280, height=720, fps=60.0)
 
 
 def make_hand(side: str, offset: float) -> Hand:
@@ -11,8 +21,12 @@ def make_hand(side: str, offset: float) -> Hand:
     return Hand(side=side, points=points)
 
 
+def write_lines(path: Path, lines: list[str]) -> Path:
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    return path
+
+
 def test_recording_round_trip(tmp_path: Path) -> None:
-    header = RecordingHeader(label="snap", expected_snaps=2, width=1280, height=720, fps=60.0)
     frames = [
         Frame(timestamp_ms=0, hands=[]),
         Frame(timestamp_ms=17, hands=[make_hand("Right", 0.5)]),
@@ -20,14 +34,68 @@ def test_recording_round_trip(tmp_path: Path) -> None:
     ]
     path = tmp_path / "session.jsonl"
 
-    with RecordingWriter(path, header) as writer:
+    with RecordingWriter(path, HEADER) as writer:
         for frame in frames:
             writer.write(frame)
+        writer.mark_complete()
     read_header, read_frames = read_recording(path)
 
-    assert read_header == header
+    assert read_header == HEADER
     assert [frame.timestamp_ms for frame in read_frames] == [0, 17, 33]
     for expected, actual in zip(frames, read_frames, strict=True):
         assert [hand.side for hand in actual.hands] == [hand.side for hand in expected.hands]
         for expected_hand, actual_hand in zip(expected.hands, actual.hands, strict=True):
             np.testing.assert_allclose(actual_hand.points, expected_hand.points)
+
+
+def test_incomplete_recording_is_discarded(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+
+    with RecordingWriter(path, HEADER) as writer:
+        writer.write(Frame(timestamp_ms=0, hands=[make_hand("Right", 0.0)]))
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_recording_discarded_when_session_raises(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+
+    with pytest.raises(KeyboardInterrupt), RecordingWriter(path, HEADER) as writer:
+        writer.mark_complete()
+        raise KeyboardInterrupt
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_recording_refuses_to_overwrite(tmp_path: Path) -> None:
+    path = write_lines(tmp_path / "session.jsonl", ["keep me"])
+
+    with pytest.raises(FileExistsError):
+        RecordingWriter(path, HEADER)
+
+    assert path.read_text(encoding="utf-8") == "keep me\n"
+
+
+def test_malformed_frame_names_file_and_line(tmp_path: Path) -> None:
+    header_line = json.dumps(asdict(HEADER))
+    path = write_lines(tmp_path / "bad.jsonl", [header_line, '{"t": 0, "hands": []}', '{"t": 1'])
+
+    with pytest.raises(RecordingFormatError, match=r"bad\.jsonl:3"):
+        read_recording(path)
+
+
+def test_wrong_point_count_is_rejected(tmp_path: Path) -> None:
+    header_line = json.dumps(asdict(HEADER))
+    frame_line = json.dumps({"t": 0, "hands": [{"side": "Right", "points": [[0, 0]] * 5}]})
+    path = write_lines(tmp_path / "short.jsonl", [header_line, frame_line])
+
+    with pytest.raises(RecordingFormatError, match=r"short\.jsonl:2"):
+        read_recording(path)
+
+
+@pytest.mark.parametrize("lines", [[], [json.dumps(asdict(HEADER))]], ids=["empty", "no-frames"])
+def test_recording_without_frames_is_rejected(tmp_path: Path, lines: list[str]) -> None:
+    path = write_lines(tmp_path / "empty.jsonl", lines)
+
+    with pytest.raises(RecordingFormatError, match=r"empty\.jsonl"):
+        read_recording(path)

@@ -14,6 +14,13 @@ TEXT_COLOR = (255, 255, 255)
 TEXT_SHADOW_COLOR = (0, 0, 0)
 SNAP_TEXT_COLOR = (0, 255, 255)
 
+BONE_THICKNESS = 2
+JOINT_RADIUS = 4
+SNAP_FINGER_RADIUS = 8
+FILLED = -1
+SHADOW_EXTRA_THICKNESS = 3
+STATUS_THICKNESS = 2
+
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 STATUS_SCALE = 0.7
 STATUS_LINE_HEIGHT = 28
@@ -35,24 +42,41 @@ def to_pixel(point: NDArray[np.float64]) -> tuple[int, int]:
 def draw_hands(image: Image, hands: list[Hand]) -> None:
     for hand in hands:
         for start, end in HAND_CONNECTIONS:
-            cv2.line(image, to_pixel(hand.points[start]), to_pixel(hand.points[end]), BONE_COLOR, 2)
+            cv2.line(
+                image,
+                to_pixel(hand.points[start]),
+                to_pixel(hand.points[end]),
+                BONE_COLOR,
+                BONE_THICKNESS,
+            )
         for point in hand.points:
-            cv2.circle(image, to_pixel(point), 4, JOINT_COLOR, -1)
+            cv2.circle(image, to_pixel(point), JOINT_RADIUS, JOINT_COLOR, FILLED)
         for tip in (THUMB_TIP, MIDDLE_TIP):
-            cv2.circle(image, to_pixel(hand.points[tip]), 8, SNAP_FINGER_COLOR, -1)
+            cv2.circle(
+                image, to_pixel(hand.points[tip]), SNAP_FINGER_RADIUS, SNAP_FINGER_COLOR, FILLED
+            )
 
 
 def draw_text(
     image: Image, text: str, origin: tuple[int, int], scale: float, thickness: int
 ) -> None:
-    cv2.putText(image, text, origin, FONT, scale, TEXT_SHADOW_COLOR, thickness + 3, cv2.LINE_AA)
+    cv2.putText(
+        image,
+        text,
+        origin,
+        FONT,
+        scale,
+        TEXT_SHADOW_COLOR,
+        thickness + SHADOW_EXTRA_THICKNESS,
+        cv2.LINE_AA,
+    )
     cv2.putText(image, text, origin, FONT, scale, TEXT_COLOR, thickness, cv2.LINE_AA)
 
 
 def draw_status(image: Image, lines: list[str]) -> None:
     for index, line in enumerate(lines):
         origin = (STATUS_MARGIN, STATUS_MARGIN + STATUS_LINE_HEIGHT * (index + 1))
-        draw_text(image, line, origin, STATUS_SCALE, 2)
+        draw_text(image, line, origin, STATUS_SCALE, STATUS_THICKNESS)
 
 
 def draw_snap_flash(image: Image) -> None:
@@ -66,7 +90,7 @@ def draw_snap_flash(image: Image) -> None:
         FONT,
         SNAP_SCALE,
         TEXT_SHADOW_COLOR,
-        SNAP_THICKNESS + 6,
+        SNAP_THICKNESS * 2,
         cv2.LINE_AA,
     )
     cv2.putText(

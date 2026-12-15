@@ -9,6 +9,8 @@ logger = logging.getLogger(__name__)
 
 MODELS_DIRECTORY = Path(__file__).resolve().parents[2] / "models"
 MODEL_BASE_URL = "https://storage.googleapis.com/mediapipe-models"
+DOWNLOAD_TIMEOUT_SECONDS = 30
+HASH_CHUNK_BYTES = 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -34,22 +36,39 @@ SELFIE_SEGMENTER = ModelSpec(
 def compute_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as file:
-        for chunk in iter(lambda: file.read(1 << 20), b""):
+        for chunk in iter(lambda: file.read(HASH_CHUNK_BYTES), b""):
             digest.update(chunk)
     return digest.hexdigest()
 
 
+def download(model: ModelSpec, destination: Path) -> None:
+    logger.info("downloading model %s", model.url)
+    try:
+        with (
+            urllib.request.urlopen(model.url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response,
+            destination.open("wb") as file,
+        ):
+            shutil.copyfileobj(response, file)
+    except OSError as error:
+        destination.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"could not download {model.filename} from {model.url}: {error}. "
+            "Check your network and run again; it is cached after one successful download."
+        ) from error
+
+
 def ensure_model(model: ModelSpec, directory: Path = MODELS_DIRECTORY) -> Path:
-    """Download `model` if absent and return its path; ValueError on checksum mismatch."""
+    """Path to a checksum-verified copy of `model`, downloaded on demand; ValueError on mismatch."""
     target = directory / model.filename
     if target.exists():
-        return target
+        if compute_sha256(target) == model.sha256:
+            return target
+        logger.warning("model %s fails its checksum, downloading it again", target)
+        target.unlink()
 
     directory.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(f"{target.name}.part")
-    logger.info("downloading model %s", model.url)
-    with urllib.request.urlopen(model.url) as response, partial.open("wb") as file:
-        shutil.copyfileobj(response, file)
+    download(model, partial)
 
     actual_sha256 = compute_sha256(partial)
     if actual_sha256 != model.sha256:

@@ -14,8 +14,10 @@ Image = NDArray[np.uint8]
 
 CAMERA_PERMISSION_HINT = (
     "Check that no other app holds the camera and that your terminal has camera access in "
-    "System Settings > Privacy & Security > Camera."
+    "System Settings > Privacy & Security > Camera. If macOS just asked for camera access, "
+    "allow it and run the command again."
 )
+MAX_CONSECUTIVE_READ_FAILURES = 5
 
 
 def open_camera(
@@ -52,8 +54,9 @@ def open_camera(
 
 
 def read_frame(capture: cv2.VideoCapture) -> Image | None:
-    """Next BGR frame from `capture`, or None when the camera stops delivering."""
-    is_read_ok, frame = capture.read()
-    if not is_read_ok:
-        return None
-    return np.asarray(frame, dtype=np.uint8)
+    """Next BGR frame, or None after MAX_CONSECUTIVE_READ_FAILURES failed reads in a row."""
+    for _ in range(MAX_CONSECUTIVE_READ_FAILURES):
+        is_read_ok, frame = capture.read()
+        if is_read_ok:
+            return np.asarray(frame, dtype=np.uint8)
+    return None

@@ -46,3 +46,24 @@ def test_ensure_model_skips_download_when_present(tmp_path: Path) -> None:
     )
 
     assert path == target_directory / "model.bin"
+
+
+def test_ensure_model_replaces_corrupted_existing_file(tmp_path: Path) -> None:
+    source = tmp_path / "source.bin"
+    source.write_bytes(MODEL_BYTES)
+    target_directory = tmp_path / "models"
+    target_directory.mkdir()
+    (target_directory / "model.bin").write_bytes(b"truncated")
+
+    path = ensure_model(
+        make_spec(source, hashlib.sha256(MODEL_BYTES).hexdigest()), target_directory
+    )
+
+    assert path.read_bytes() == MODEL_BYTES
+
+
+def test_ensure_model_unreachable_url_names_the_model(tmp_path: Path) -> None:
+    missing_source = tmp_path / "does-not-exist.bin"
+
+    with pytest.raises(RuntimeError, match=r"could not download model\.bin"):
+        ensure_model(make_spec(missing_source, "0" * 64), tmp_path / "models")
