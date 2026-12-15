@@ -1,0 +1,14 @@
+gone_seconds = 5
+dissolve_seconds = 3
+active_profile = "meet"
+
+[camera]
+index = 0
+width = 1280
+height = 720
+
+[profiles]
+meet = "backgrounds/meet.png"
+teams = "backgrounds/teams.png"
+discord = "~/Pictures/discord.jpg"
+zoom = "~/Pictures/zoom.jpg"
