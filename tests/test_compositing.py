@@ -4,7 +4,14 @@ import cv2
 import numpy as np
 import pytest
 
-from snap_vanish.compositing import DEFAULT_BACKGROUND_BGR, composite, load_background
+from snap_vanish.compositing import (
+    DEFAULT_BACKGROUND_BGR,
+    composite,
+    cover_resize,
+    load_background,
+    refine_mask,
+)
+from snap_vanish.errors import SetupError
 
 WIDTH = 64
 HEIGHT = 36
@@ -64,5 +71,28 @@ def test_load_background_unreadable_file_names_the_path(tmp_path: Path) -> None:
     path = tmp_path / "not-an-image.png"
     path.write_text("hello", encoding="utf-8")
 
-    with pytest.raises(ValueError, match="not-an-image.png"):
+    with pytest.raises(SetupError, match="not-an-image.png"):
         load_background(path, WIDTH, HEIGHT)
+
+
+def test_cover_resize_leaves_matching_size_untouched() -> None:
+    frame = solid(FRAME_COLOR)
+
+    assert cover_resize(frame, WIDTH, HEIGHT) is frame
+
+
+def test_cover_resize_crops_4_by_3_camera_to_16_by_9() -> None:
+    frame = solid(FRAME_COLOR, height=480, width=640)
+
+    assert cover_resize(frame, 1280, 720).shape == (720, 1280, 3)
+
+
+def test_refine_mask_makes_confident_areas_solid() -> None:
+    mask = np.zeros((HEIGHT, WIDTH), dtype=np.float32)
+    mask[:, : WIDTH // 2] = 0.75
+    mask[:, WIDTH // 2 :] = 0.25
+
+    refined = refine_mask(mask)
+
+    assert float(refined[HEIGHT // 2, 2]) == 1.0
+    assert float(refined[HEIGHT // 2, WIDTH - 3]) == 0.0
