@@ -3,7 +3,7 @@ from enum import Enum
 
 import numpy as np
 
-from snap_vanish.hands import Frame, Hand
+from snap_vanish.hands import Frame, Hand, Points
 
 WRIST = 0
 THUMB_CMC = 1
@@ -25,7 +25,7 @@ class SnapThresholds:
     middle_drop: float = 0.45
     min_drop_speed: float = 4.0
     release_window_ms: int = 250
-    max_missing_ms: int = 120
+    max_missing_ms: int = 150
     cooldown_ms: int = 500
 
 
@@ -62,6 +62,7 @@ class HandState:
     release_start_ms: int = 0
     last_seen_ms: int = 0
     cooldown_until_ms: int = 0
+    last_wrist: Points | None = None
 
     def start_contact(self, timestamp_ms: int, palm_distance: float) -> None:
         self.phase = Phase.TOUCHING
@@ -85,14 +86,30 @@ class SnapDetector:
         return {side: state.phase.value for side, state in self.states.items()}
 
     def update(self, frame: Frame) -> bool:
+        """When two hands share a side label, only the one nearest that side's last wrist counts."""
         self._forget_missing_hands(frame)
         is_snap = False
-        for hand in frame.hands:
+        for hand in self._one_hand_per_side(frame.hands):
             state = self.states.setdefault(hand.side, HandState())
             state.last_seen_ms = frame.timestamp_ms
+            state.last_wrist = hand.points[WRIST]
             if self._step(state, measure(hand), frame.timestamp_ms):
                 is_snap = True
         return is_snap
+
+    def _one_hand_per_side(self, hands: list[Hand]) -> list[Hand]:
+        chosen: dict[str, Hand] = {}
+        for hand in hands:
+            current = chosen.get(hand.side)
+            if current is None or self._wrist_jump(hand) < self._wrist_jump(current):
+                chosen[hand.side] = hand
+        return list(chosen.values())
+
+    def _wrist_jump(self, hand: Hand) -> float:
+        state = self.states.get(hand.side)
+        if state is None or state.last_wrist is None:
+            return 0.0
+        return float(np.linalg.norm(hand.points[WRIST] - state.last_wrist))
 
     def _forget_missing_hands(self, frame: Frame) -> None:
         for state in self.states.values():
@@ -140,6 +157,8 @@ class SnapDetector:
         return True
 
     def _is_flick(self, state: HandState, hand: HandMeasure, timestamp_ms: int) -> bool:
+        if timestamp_ms <= state.last_contact_ms:
+            return False
         limits = self.thresholds
         drop = state.palm_distance_at_contact - hand.palm_distance
         elapsed_seconds = (timestamp_ms - state.last_contact_ms) / MILLISECONDS_PER_SECOND

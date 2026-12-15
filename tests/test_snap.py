@@ -3,12 +3,16 @@ from pathlib import Path
 
 import pytest
 from hand_poses import (
+    LEFT_ORIGIN,
     OPEN,
     SNAP_CONTACT,
     SNAP_FOLLOW_THROUGH,
+    SNAP_RELEASE_MS,
+    Pose,
     brief_touch,
     drop_frames,
     face_scratch,
+    make_hand,
     pinch_index,
     play,
     point_then_open,
@@ -17,15 +21,15 @@ from hand_poses import (
     snap,
     thumbs_up,
     wave,
-    with_still_hand,
+    with_extra_hand,
 )
 
 from snap_vanish.hands import Frame
 from snap_vanish.recording import read_recording
-from snap_vanish.snap import count_snaps
+from snap_vanish.snap import THUMB_TIP, count_snaps
 
 RECORDINGS = sorted((Path(__file__).parent / "recordings").glob("*.jsonl"))
-SNAP_RELEASE_MS = 600
+SLIGHTLY_APART: Pose = {**SNAP_CONTACT, THUMB_TIP: (-35, -75)}
 
 
 @pytest.mark.parametrize("fps", [60, 30])
@@ -39,20 +43,63 @@ def test_snap_reported_right_after_release() -> None:
     assert SNAP_RELEASE_MS < snap_ms <= SNAP_RELEASE_MS + 100
 
 
-def test_snap_survives_two_missing_frames() -> None:
-    frames = drop_frames(snap(60), start_ms=SNAP_RELEASE_MS, count=2)
+def test_left_hand_snap_detected() -> None:
+    assert len(count_snaps(snap(60, origin=LEFT_ORIGIN, side="Left"))) == 1
+
+
+@pytest.mark.parametrize(("fps", "lost_frames"), [(60, 6), (30, 3)])
+def test_snap_survives_hand_lost_for_100ms_during_flick(fps: int, lost_frames: int) -> None:
+    frames = drop_frames(snap(fps), start_ms=SNAP_RELEASE_MS - 20, count=lost_frames)
 
     assert len(count_snaps(frames)) == 1
 
 
-def test_snap_survives_hand_lost_through_whole_flick() -> None:
-    frames = drop_frames(snap(60), start_ms=SNAP_RELEASE_MS - 20, count=4)
+@pytest.mark.parametrize(("fps", "lost_frames"), [(60, 12), (30, 6)])
+def test_hand_lost_for_200ms_resets(fps: int, lost_frames: int) -> None:
+    frames = drop_frames(snap(fps), start_ms=SNAP_RELEASE_MS - 20, count=lost_frames)
 
-    assert len(count_snaps(frames)) == 1
+    assert count_snaps(frames) == []
 
 
 def test_two_hands_one_snaps() -> None:
-    assert len(count_snaps(with_still_hand(snap(60)))) == 1
+    still_left_hand = make_hand(OPEN, LEFT_ORIGIN, side="Left")
+
+    assert len(count_snaps(with_extra_hand(snap(60), still_left_hand))) == 1
+
+
+@pytest.mark.parametrize("is_impostor_first", [False, True])
+def test_second_hand_with_same_side_label_is_not_a_snap(is_impostor_first: bool) -> None:
+    holding = play(60, [(0, OPEN), (300, SNAP_CONTACT), (1000, SNAP_CONTACT)])
+    impostor = make_hand(SNAP_FOLLOW_THROUGH, LEFT_ORIGIN, side="Right")
+    frames = [
+        Frame(
+            timestamp_ms=frame.timestamp_ms,
+            hands=[impostor, *frame.hands] if is_impostor_first else [*frame.hands, impostor],
+        )
+        if frame.timestamp_ms >= SNAP_RELEASE_MS
+        else frame
+        for frame in holding
+    ]
+
+    assert count_snaps(frames) == []
+
+
+def test_recontact_inside_release_window_needs_a_fresh_hold() -> None:
+    frames = play(
+        60,
+        [
+            (0, OPEN),
+            (300, OPEN),
+            (400, SNAP_CONTACT),
+            (600, SNAP_CONTACT),
+            (617, SLIGHTLY_APART),
+            (633, SNAP_CONTACT),
+            (650, SNAP_FOLLOW_THROUGH),
+            (1000, SNAP_FOLLOW_THROUGH),
+        ],
+    )
+
+    assert count_snaps(frames) == []
 
 
 def test_cooldown_blocks_double_count() -> None:

@@ -3,10 +3,11 @@ from collections.abc import Callable
 import numpy as np
 
 from snap_vanish.hands import Frame, Hand
+from snap_vanish.snap import MIDDLE_TIP, THUMB_TIP
 
-THUMB_TIP = 4
 INDEX_TIP = 8
-MIDDLE_TIP = 12
+SNAP_CONTACT_MS = 400
+SNAP_RELEASE_MS = 600
 
 RIGHT_ORIGIN = (640.0, 500.0)
 LEFT_ORIGIN = (300.0, 500.0)
@@ -74,9 +75,14 @@ def frame_times(fps: int, duration_ms: int) -> list[int]:
     return [round(index * 1000 / fps) for index in range(int(duration_ms * fps / 1000) + 1)]
 
 
-def play(fps: int, keyframes: Keyframes, origin: tuple[float, float] = RIGHT_ORIGIN) -> list[Frame]:
+def play(
+    fps: int,
+    keyframes: Keyframes,
+    origin: tuple[float, float] = RIGHT_ORIGIN,
+    side: str = "Right",
+) -> list[Frame]:
     return [
-        Frame(timestamp_ms=time_ms, hands=[make_hand(pose_at(keyframes, time_ms), origin)])
+        Frame(timestamp_ms=time_ms, hands=[make_hand(pose_at(keyframes, time_ms), origin, side)])
         for time_ms in frame_times(fps, keyframes[-1][0])
     ]
 
@@ -88,7 +94,9 @@ def moving(fps: int, duration_ms: int, hand_at: Callable[[float], Hand]) -> list
     ]
 
 
-def snap_keyframes(contact_ms: int = 400, release_ms: int = 600) -> Keyframes:
+def snap_keyframes(
+    contact_ms: int = SNAP_CONTACT_MS, release_ms: int = SNAP_RELEASE_MS
+) -> Keyframes:
     return [
         (0, OPEN),
         (contact_ms - 100, OPEN),
@@ -99,8 +107,8 @@ def snap_keyframes(contact_ms: int = 400, release_ms: int = 600) -> Keyframes:
     ]
 
 
-def snap(fps: int) -> list[Frame]:
-    return play(fps, snap_keyframes())
+def snap(fps: int, origin: tuple[float, float] = RIGHT_ORIGIN, side: str = "Right") -> list[Frame]:
+    return play(fps, snap_keyframes(), origin, side)
 
 
 def slow_release(fps: int) -> list[Frame]:
@@ -172,11 +180,10 @@ def drop_frames(frames: list[Frame], start_ms: int, count: int) -> list[Frame]:
     ]
 
 
-def with_still_hand(frames: list[Frame]) -> list[Frame]:
+def with_extra_hand(frames: list[Frame], hand: Hand, from_ms: int = 0) -> list[Frame]:
     return [
-        Frame(
-            timestamp_ms=frame.timestamp_ms,
-            hands=[*frame.hands, make_hand(OPEN, LEFT_ORIGIN, side="Left")],
-        )
+        Frame(timestamp_ms=frame.timestamp_ms, hands=[*frame.hands, hand])
+        if frame.timestamp_ms >= from_ms
+        else frame
         for frame in frames
     ]
