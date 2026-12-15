@@ -30,10 +30,10 @@ HAND_LANDMARKER = ModelSpec(
     sha256="fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
 )
 
-SELFIE_SEGMENTER = ModelSpec(
-    filename="selfie_segmenter_landscape.tflite",
-    url=f"{MODEL_BASE_URL}/image_segmenter/selfie_segmenter_landscape/float16/1/selfie_segmenter_landscape.tflite",
-    sha256="490e9ea734313e0de10fa0cd9e3c6133e36ea4db2b7a49bde9ef019f72796b8e",
+SELFIE_MULTICLASS_SEGMENTER = ModelSpec(
+    filename="selfie_multiclass_256x256.tflite",
+    url=f"{MODEL_BASE_URL}/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite",
+    sha256="c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
 )
 
 

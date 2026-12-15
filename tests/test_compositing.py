@@ -113,15 +113,29 @@ def test_refine_mask_makes_confident_areas_solid() -> None:
     mask[:, : WIDTH // 2] = 0.75
     mask[:, WIDTH // 2 :] = 0.25
 
-    refined = refine_mask(mask)
+    refined = refine_mask(mask, solid(FRAME_COLOR))
 
-    assert float(refined[HEIGHT // 2, 2]) == 1.0
-    assert float(refined[HEIGHT // 2, WIDTH - 3]) == 0.0
+    assert float(refined[HEIGHT // 2, 2]) == pytest.approx(1.0)
+    assert float(refined[HEIGHT // 2, WIDTH - 3]) == pytest.approx(0.0)
 
 
 def test_refine_mask_ramps_smoothly_between_limits() -> None:
-    middle = refine_mask(np.full((HEIGHT, WIDTH), 0.5, dtype=np.float32))
-    lower = refine_mask(np.full((HEIGHT, WIDTH), 0.4, dtype=np.float32))
+    frame = solid(FRAME_COLOR)
+    middle = refine_mask(np.full((HEIGHT, WIDTH), 0.5, dtype=np.float32), frame)
+    lower = refine_mask(np.full((HEIGHT, WIDTH), 0.4, dtype=np.float32), frame)
 
     assert float(middle[HEIGHT // 2, WIDTH // 2]) == pytest.approx(0.5)
     assert 0.0 < float(lower[HEIGHT // 2, WIDTH // 2]) < 0.5
+
+
+def test_refine_mask_moves_a_blurry_edge_onto_the_frame_edge() -> None:
+    frame = solid(BACKGROUND_COLOR)
+    frame[:, :30] = FRAME_COLOR
+    columns = np.arange(WIDTH, dtype=np.float32)
+    blurry = np.clip((46 - columns) / 32, 0.0, 1.0)
+    mask = np.tile(blurry, (HEIGHT, 1)).astype(np.float32)
+
+    refined = refine_mask(mask, frame)[HEIGHT // 2]
+
+    assert float(refined[27]) > 0.95
+    assert float(refined[33]) < 0.05

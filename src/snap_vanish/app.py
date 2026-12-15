@@ -68,7 +68,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--camera", type=int, default=DEFAULT_CAMERA_INDEX, help="camera index (default 0)"
     )
-    parser.add_argument("--background", type=Path, help="background picture (default: plain gray)")
+    parser.add_argument(
+        "--background",
+        type=Path,
+        help="background picture (default: plain gray)",
+    )
     parser.add_argument(
         "--no-virtual-camera",
         dest="is_virtual_camera_enabled",
@@ -85,7 +89,7 @@ def render_frames(
     frame = Frame(timestamp_ms=timestamp_ms, hands=pipeline.tracker.track(image, timestamp_ms))
     if state.detector.update(frame):
         state.snaps.record(timestamp_ms)
-    mask = refine_mask(pipeline.segmenter.mask(image, timestamp_ms))
+    mask = refine_mask(pipeline.segmenter.mask(image, timestamp_ms), image)
     output = composite(image, mask, pipeline.background)
     if not state.is_overlay_visible:
         return output, mirror(output)
