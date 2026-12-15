@@ -3,7 +3,7 @@ import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from types import TracebackType
-from typing import IO, Self
+from typing import IO, Self, get_type_hints
 
 import numpy as np
 
@@ -41,6 +41,21 @@ def encode_frame(frame: Frame) -> str:
     )
 
 
+def decode_header(line: str) -> RecordingHeader:
+    raw = json.loads(line)
+    field_types = get_type_hints(RecordingHeader)
+    if not isinstance(raw, dict) or set(raw) != set(field_types):
+        raise ValueError(f"header must have exactly the fields {sorted(field_types)}")
+    for name, field_type in field_types.items():
+        allowed = (int, float) if field_type is float else field_type
+        value = raw[name]
+        if isinstance(value, bool) or not isinstance(value, allowed):
+            raise ValueError(f"{name} has the wrong type: {value!r}")
+    if raw["expected_snaps"] < 0:
+        raise ValueError("expected_snaps must be 0 or more")
+    return RecordingHeader(**{**raw, "fps": float(raw["fps"])})
+
+
 def decode_hand(raw: dict[str, object]) -> Hand:
     points = np.array(raw["points"], dtype=np.float64)
     if points.shape != POINT_SHAPE:
@@ -75,13 +90,15 @@ class RecordingWriter:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        self._file.close()
-        if exc_type is None and self._is_complete:
-            self._partial.rename(self._path)
-            logger.info("saved recording %s", self._path)
-            return
-        self._partial.unlink()
-        logger.warning("discarded incomplete recording %s", self._path)
+        try:
+            self._file.close()
+            if exc_type is None and self._is_complete:
+                self._path.hardlink_to(self._partial)
+                logger.info("saved recording %s", self._path)
+            else:
+                logger.warning("discarded incomplete recording %s", self._path)
+        finally:
+            self._partial.unlink(missing_ok=True)
 
     def write(self, frame: Frame) -> None:
         self._file.write(encode_frame(frame) + "\n")
@@ -92,17 +109,21 @@ class RecordingWriter:
 
 def read_recording(path: Path) -> tuple[RecordingHeader, list[Frame]]:
     """Raises RecordingFormatError naming `path:line` for any malformed or frameless file."""
-    lines = path.read_text(encoding="utf-8").splitlines()
-    if len(lines) < 2:
-        raise RecordingFormatError(f"{path}: needs a header line and at least one frame")
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except UnicodeDecodeError as error:
+        raise RecordingFormatError(f"{path}: not UTF-8 text: {error}") from error
+    numbered_lines = [(number, line) for number, line in enumerate(lines, start=1) if line.strip()]
+    if len(numbered_lines) < 2 or numbered_lines[0][0] != 1:
+        raise RecordingFormatError(f"{path}: needs a header on line 1 and at least one frame")
 
     try:
-        header = RecordingHeader(**json.loads(lines[0]))
-    except (json.JSONDecodeError, TypeError) as error:
+        header = decode_header(lines[0])
+    except (json.JSONDecodeError, ValueError) as error:
         raise RecordingFormatError(f"{path}:1: bad header: {error}") from error
 
     frames = []
-    for line_number, line in enumerate(lines[1:], start=2):
+    for line_number, line in numbered_lines[1:]:
         try:
             frames.append(decode_frame(line))
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:

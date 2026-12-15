@@ -1,9 +1,12 @@
 import hashlib
+import http.client
 import logging
 import shutil
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+
+from snap_vanish.errors import SetupError
 
 logger = logging.getLogger(__name__)
 
@@ -49,16 +52,16 @@ def download(model: ModelSpec, destination: Path) -> None:
             destination.open("wb") as file,
         ):
             shutil.copyfileobj(response, file)
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:
         destination.unlink(missing_ok=True)
-        raise RuntimeError(
-            f"could not download {model.filename} from {model.url}: {error}. "
-            "Check your network and run again; it is cached after one successful download."
+        raise SetupError(
+            f"could not download {model.filename} from {model.url} into {destination.parent}: "
+            f"{error}. Check your network and that the folder is writable, then run again."
         ) from error
 
 
 def ensure_model(model: ModelSpec, directory: Path = MODELS_DIRECTORY) -> Path:
-    """Path to a checksum-verified copy of `model`, downloaded on demand; ValueError on mismatch."""
+    """Path to a checksum-verified copy of `model`, downloaded on demand; SetupError on failure."""
     target = directory / model.filename
     if target.exists():
         if compute_sha256(target) == model.sha256:
@@ -73,8 +76,9 @@ def ensure_model(model: ModelSpec, directory: Path = MODELS_DIRECTORY) -> Path:
     actual_sha256 = compute_sha256(partial)
     if actual_sha256 != model.sha256:
         partial.unlink()
-        raise ValueError(
-            f"checksum mismatch for {model.filename}: expected {model.sha256}, got {actual_sha256}"
+        raise SetupError(
+            f"checksum mismatch for {model.filename}: expected {model.sha256}, got "
+            f"{actual_sha256}. The download was corrupted or replaced; run again."
         )
 
     partial.rename(target)

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from snap_vanish.errors import SetupError
 from snap_vanish.models import ModelSpec, ensure_model
 
 MODEL_BYTES = b"pretend model weights"
@@ -29,7 +30,7 @@ def test_ensure_model_rejects_wrong_checksum(tmp_path: Path) -> None:
     source.write_bytes(MODEL_BYTES)
     target_directory = tmp_path / "models"
 
-    with pytest.raises(ValueError, match="checksum"):
+    with pytest.raises(SetupError, match="checksum"):
         ensure_model(make_spec(source, "0" * 64), target_directory)
 
     assert list(target_directory.iterdir()) == []
@@ -65,5 +66,5 @@ def test_ensure_model_replaces_corrupted_existing_file(tmp_path: Path) -> None:
 def test_ensure_model_unreachable_url_names_the_model(tmp_path: Path) -> None:
     missing_source = tmp_path / "does-not-exist.bin"
 
-    with pytest.raises(RuntimeError, match=r"could not download model\.bin"):
+    with pytest.raises(SetupError, match=r"could not download model\.bin"):
         ensure_model(make_spec(missing_source, "0" * 64), tmp_path / "models")

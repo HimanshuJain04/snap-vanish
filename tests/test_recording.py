@@ -99,3 +99,45 @@ def test_recording_without_frames_is_rejected(tmp_path: Path, lines: list[str]) 
 
     with pytest.raises(RecordingFormatError, match=r"empty\.jsonl"):
         read_recording(path)
+
+
+def test_blank_lines_are_ignored(tmp_path: Path) -> None:
+    header_line = json.dumps(asdict(HEADER))
+    path = write_lines(tmp_path / "gaps.jsonl", [header_line, "", '{"t": 0, "hands": []}', ""])
+
+    _, frames = read_recording(path)
+
+    assert [frame.timestamp_ms for frame in frames] == [0]
+
+
+def test_non_utf8_file_is_a_format_error(tmp_path: Path) -> None:
+    path = tmp_path / "binary.jsonl"
+    path.write_bytes(b"\xff\xfe\x00")
+
+    with pytest.raises(RecordingFormatError, match=r"binary\.jsonl"):
+        read_recording(path)
+
+
+@pytest.mark.parametrize(
+    "bad_field",
+    [{"expected_snaps": "10"}, {"expected_snaps": -1}, {"width": True}, {"fps": "60"}],
+    ids=["count-as-text", "negative-count", "bool-width", "fps-as-text"],
+)
+def test_header_with_wrong_field_types_is_rejected(
+    tmp_path: Path, bad_field: dict[str, object]
+) -> None:
+    header_line = json.dumps({**asdict(HEADER), **bad_field})
+    path = write_lines(tmp_path / "header.jsonl", [header_line, '{"t": 0, "hands": []}'])
+
+    with pytest.raises(RecordingFormatError, match=r"header\.jsonl:1"):
+        read_recording(path)
+
+
+def test_file_created_during_session_is_not_overwritten(tmp_path: Path) -> None:
+    path = tmp_path / "session.jsonl"
+
+    with pytest.raises(FileExistsError), RecordingWriter(path, HEADER) as writer:
+        writer.mark_complete()
+        path.write_text("someone else's file", encoding="utf-8")
+
+    assert path.read_text(encoding="utf-8") == "someone else's file"

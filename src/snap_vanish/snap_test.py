@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from snap_vanish.camera import Image, open_camera, read_frame
+from snap_vanish.errors import SetupError
 from snap_vanish.hands import Frame, HandTracker
 from snap_vanish.overlay import draw_hands, draw_snap_flash, draw_status
 from snap_vanish.recording import (
@@ -30,6 +31,7 @@ QUIT_KEYS = {ord("q"), ESCAPE_KEY}
 RESET_KEY = ord("r")
 KEY_MASK = 0xFF
 NANOSECONDS_PER_MILLISECOND = 1_000_000
+DEFAULT_CAMERA_INDEX = 0
 
 EXIT_OK = 0
 EXIT_REPLAY_MISMATCH = 1
@@ -42,7 +44,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         prog="snap-test",
         description="Show hand landmarks and flash SNAP when a finger snap is detected.",
     )
-    parser.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
+    parser.add_argument("--camera", type=int, help=f"camera index (default {DEFAULT_CAMERA_INDEX})")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--record", type=Path, help="write every frame's landmarks to this file")
     mode.add_argument(
@@ -55,6 +57,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--expect", type=int, help="how many snaps you will do while recording")
     arguments = parser.parse_args(argv)
 
+    if arguments.replay and arguments.camera is not None:
+        parser.error("--camera does not apply to --replay")
     if arguments.record is None and (arguments.label or arguments.expect is not None):
         parser.error("--label and --expect only apply with --record")
     if arguments.record is not None:
@@ -189,7 +193,9 @@ def open_writer(
 def run_live(arguments: argparse.Namespace) -> int:
     with contextlib.ExitStack() as stack:
         tracker = stack.enter_context(HandTracker())
-        capture = open_camera(arguments.camera)
+        capture = open_camera(
+            DEFAULT_CAMERA_INDEX if arguments.camera is None else arguments.camera
+        )
         stack.callback(capture.release)
         stack.callback(cv2.destroyAllWindows)
         writer = open_writer(stack, arguments, capture)
@@ -203,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
         return replay(arguments.replay)
     try:
         return run_live(arguments)
-    except RuntimeError as error:
+    except SetupError as error:
         logger.error("%s", error)
         return EXIT_SETUP_FAILED
 
