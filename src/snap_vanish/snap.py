@@ -21,7 +21,7 @@ class SnapThresholds:
 
     contact_gap: float = 0.30
     min_contact_ms: int = 50
-    apart_gap: float = 0.90
+    apart_gap: float = 0.55
     middle_drop: float = 0.45
     min_drop_speed: float = 4.0
     release_window_ms: int = 250
