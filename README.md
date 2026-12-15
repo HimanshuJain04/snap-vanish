@@ -21,7 +21,7 @@ The first time a terminal opens the camera, macOS asks for camera permission. If
 uv run snap-test
 ```
 
-Snap with either hand. The window shows each hand's phase (`idle`, `touching`, `released`) and `gap`, the distance from thumb tip to middle fingertip in hand sizes. A snap needs the thumb and middle finger touching (gap under 0.30) for at least 50 ms, then within 250 ms the two fly apart (gap over 0.90) while the middle finger drops fast toward the base of the thumb. `r` resets the counter, `q` or Esc quits. Use `--camera 1` for a second camera.
+Snap with either hand. The window shows each hand's phase (`idle`, `touching`, `released`) and `gap`, the distance from thumb tip to middle fingertip in hand sizes. A snap needs the thumb and middle finger touching for a moment, then the two flying apart while the middle finger drops fast toward the base of the thumb. The exact limits live in `SnapThresholds` in `src/snap_vanish/snap.py`. `r` resets the counter, `q` or Esc quits. Use `--camera 1` for a second camera.
 
 ### Recording gestures for tuning
 

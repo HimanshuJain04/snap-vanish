@@ -14,6 +14,7 @@ MODELS_DIRECTORY = Path(__file__).resolve().parents[2] / "models"
 MODEL_BASE_URL = "https://storage.googleapis.com/mediapipe-models"
 DOWNLOAD_TIMEOUT_SECONDS = 30
 HASH_CHUNK_BYTES = 1024 * 1024
+PARTIAL_SUFFIX = ".part"
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,7 @@ def ensure_model(model: ModelSpec, directory: Path = MODELS_DIRECTORY) -> Path:
         target.unlink()
 
     directory.mkdir(parents=True, exist_ok=True)
-    partial = target.with_name(f"{target.name}.part")
+    partial = target.with_name(f"{target.name}{PARTIAL_SUFFIX}")
     download(model, partial)
 
     actual_sha256 = compute_sha256(partial)

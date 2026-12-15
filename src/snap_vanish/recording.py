@@ -9,12 +9,12 @@ from typing import IO, Self, get_type_hints
 import numpy as np
 
 from snap_vanish.hands import LANDMARK_COUNT, Frame, Hand
+from snap_vanish.models import PARTIAL_SUFFIX
 
 logger = logging.getLogger(__name__)
 
 POINT_DECIMALS = 2
 POINT_SHAPE = (LANDMARK_COUNT, 2)
-PARTIAL_SUFFIX = ".part"
 
 
 class RecordingFormatError(ValueError):
