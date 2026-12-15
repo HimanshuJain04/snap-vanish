@@ -1,0 +1,58 @@
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from snap_vanish.camera import Image
+from snap_vanish.errors import SetupError
+from snap_vanish.segment import Mask
+
+DEFAULT_BACKGROUND_BGR = (48, 48, 48)
+MASK_FEATHER_KERNEL = 7
+MASK_BACKGROUND_BELOW = 0.3
+MASK_PERSON_ABOVE = 0.7
+
+
+def cover_resize(image: Image, width: int, height: int) -> Image:
+    """Scale `image` to cover width x height without stretching, then center-crop to it."""
+    source_height, source_width = image.shape[:2]
+    if (source_width, source_height) == (width, height):
+        return image
+    scale = max(width / source_width, height / source_height)
+    scaled_width = max(width, round(source_width * scale))
+    scaled_height = max(height, round(source_height * scale))
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+    scaled = cv2.resize(image, (scaled_width, scaled_height), interpolation=interpolation)
+    left = (scaled_width - width) // 2
+    top = (scaled_height - height) // 2
+    return np.ascontiguousarray(scaled[top : top + height, left : left + width], dtype=np.uint8)
+
+
+def load_background(path: Path | None, width: int, height: int) -> Image:
+    """`path` cover-resized to width x height, solid gray for None; SetupError if unreadable."""
+    if path is None:
+        return np.full((height, width, 3), DEFAULT_BACKGROUND_BGR, dtype=np.uint8)
+    if not path.is_file():
+        raise SetupError(f"no file at {path}")
+    picture = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if picture is None:
+        raise SetupError(
+            f"could not read or decode {path}; use a JPEG or PNG picture (HEIC does not work)"
+        )
+    return cover_resize(np.asarray(picture, dtype=np.uint8), width, height)
+
+
+def refine_mask(mask: Mask) -> Mask:
+    """Smoothstep from MASK_BACKGROUND_BELOW (0) to MASK_PERSON_ABOVE (1), then feathered."""
+    span = MASK_PERSON_ABOVE - MASK_BACKGROUND_BELOW
+    ramp = np.clip((mask - MASK_BACKGROUND_BELOW) / span, 0.0, 1.0)
+    solid = ramp * ramp * (3.0 - 2.0 * ramp)
+    kernel = (MASK_FEATHER_KERNEL, MASK_FEATHER_KERNEL)
+    return np.asarray(cv2.GaussianBlur(solid, kernel, 0), dtype=np.float32)
+
+
+def composite(frame: Image, mask: Mask, background: Image) -> Image:
+    """Person from `frame` where `mask` is 1 over `background` where it is 0, blended between."""
+    weight = mask[..., np.newaxis]
+    blended = frame.astype(np.float32) * weight + background.astype(np.float32) * (1 - weight)
+    return np.rint(blended).astype(np.uint8)

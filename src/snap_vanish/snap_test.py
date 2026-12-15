@@ -2,41 +2,38 @@ import argparse
 import contextlib
 import logging
 import sys
-import time
-from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
-import numpy as np
 
-from snap_vanish.camera import Image, open_camera, read_frame
+from snap_vanish.camera import open_camera, read_frame
 from snap_vanish.errors import SetupError
 from snap_vanish.hands import Frame, HandTracker
-from snap_vanish.overlay import draw_hands, draw_snap_flash, draw_status
 from snap_vanish.recording import (
     RecordingFormatError,
     RecordingHeader,
     RecordingWriter,
     read_recording,
 )
-from snap_vanish.snap import MILLISECONDS_PER_SECOND, SnapDetector, count_snaps, measure
+from snap_vanish.session import (
+    DEFAULT_CAMERA_INDEX,
+    EXIT_CAMERA_LOST,
+    EXIT_OK,
+    EXIT_SETUP_FAILED,
+    KEY_MASK,
+    QUIT_KEYS,
+    SessionClock,
+    SnapCounter,
+    render_preview,
+)
+from snap_vanish.snap import SnapDetector, count_snaps
 
 logger = logging.getLogger(__name__)
 
 WINDOW_TITLE = "snap-vanish snap test"
-SNAP_FLASH_MS = 700
-FPS_SMOOTHING = 0.1
-ESCAPE_KEY = 27
-QUIT_KEYS = {ord("q"), ESCAPE_KEY}
+HELP_TEXT = "r resets, q quits"
 RESET_KEY = ord("r")
-KEY_MASK = 0xFF
-NANOSECONDS_PER_MILLISECOND = 1_000_000
-DEFAULT_CAMERA_INDEX = 0
-
-EXIT_OK = 0
 EXIT_REPLAY_MISMATCH = 1
-EXIT_CAMERA_LOST = 2
-EXIT_SETUP_FAILED = 3
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -93,57 +90,6 @@ def replay(paths: list[Path]) -> int:
     return EXIT_OK if all(results) else EXIT_REPLAY_MISMATCH
 
 
-@dataclass
-class SessionClock:
-    previous_ms: int = -1
-    fps: float = 0.0
-
-    def tick(self) -> int:
-        """Strictly increasing millisecond timestamp for this frame; also updates `fps`."""
-        timestamp_ms = max(time.monotonic_ns() // NANOSECONDS_PER_MILLISECOND, self.previous_ms + 1)
-        if self.previous_ms >= 0:
-            instant_fps = MILLISECONDS_PER_SECOND / (timestamp_ms - self.previous_ms)
-            is_first_sample = self.fps == 0
-            self.fps = (
-                instant_fps
-                if is_first_sample
-                else self.fps + FPS_SMOOTHING * (instant_fps - self.fps)
-            )
-        self.previous_ms = timestamp_ms
-        return timestamp_ms
-
-
-@dataclass
-class SnapCounter:
-    count: int = 0
-    last_snap_ms: int | None = None
-
-    def record(self, timestamp_ms: int) -> None:
-        self.count += 1
-        self.last_snap_ms = timestamp_ms
-        logger.info("snap %d at %d ms", self.count, timestamp_ms)
-
-    def is_flashing(self, timestamp_ms: int) -> bool:
-        return self.last_snap_ms is not None and timestamp_ms - self.last_snap_ms < SNAP_FLASH_MS
-
-
-def render_preview(
-    image: Image, frame: Frame, detector: SnapDetector, clock: SessionClock, snaps: SnapCounter
-) -> Image:
-    draw_hands(image, frame.hands)
-    preview = np.asarray(cv2.flip(image, 1), dtype=np.uint8)
-    hand_lines = [
-        f"{hand.side}: {phase}  gap {measure(hand).gap:.2f}"
-        for hand, phase in zip(frame.hands, detector.phase_by_hand, strict=True)
-    ]
-    draw_status(
-        preview, [f"fps {clock.fps:.0f}", f"snaps {snaps.count}  (r resets, q quits)", *hand_lines]
-    )
-    if snaps.is_flashing(frame.timestamp_ms):
-        draw_snap_flash(preview)
-    return preview
-
-
 def run_loop(
     capture: cv2.VideoCapture, tracker: HandTracker, writer: RecordingWriter | None
 ) -> int:
@@ -161,7 +107,7 @@ def run_loop(
             writer.write(frame)
         if detector.update(frame):
             snaps.record(timestamp_ms)
-        cv2.imshow(WINDOW_TITLE, render_preview(image, frame, detector, clock, snaps))
+        cv2.imshow(WINDOW_TITLE, render_preview(image, frame, detector, clock, snaps, HELP_TEXT))
 
         key = cv2.waitKey(1) & KEY_MASK
         if key in QUIT_KEYS:

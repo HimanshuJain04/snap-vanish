@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 snap-test = "snap_vanish.snap_test:main"
+snap-vanish = "snap_vanish.app:main"
 
 [dependency-groups]
 dev = [
