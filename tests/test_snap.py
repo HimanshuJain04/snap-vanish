@@ -84,6 +84,35 @@ def test_second_hand_with_same_side_label_is_not_a_snap(is_impostor_first: bool)
     assert count_snaps(frames) == []
 
 
+def test_mislabeled_hand_cannot_fake_a_snap_while_real_hand_is_lost() -> None:
+    holding = play(60, [(0, OPEN), (300, SNAP_CONTACT), (1000, SNAP_CONTACT)])
+    impostor = make_hand(SNAP_FOLLOW_THROUGH, LEFT_ORIGIN, side="Right")
+    frames = [
+        Frame(timestamp_ms=frame.timestamp_ms, hands=[impostor])
+        if frame.timestamp_ms == SNAP_RELEASE_MS
+        else frame
+        for frame in holding
+    ]
+
+    assert count_snaps(frames) == []
+
+
+@pytest.mark.parametrize("is_still_hand_first", [False, True])
+def test_snap_detected_when_both_hands_share_a_label_from_the_start(
+    is_still_hand_first: bool,
+) -> None:
+    still_hand = make_hand(OPEN, LEFT_ORIGIN, side="Right")
+    frames = [
+        Frame(
+            timestamp_ms=frame.timestamp_ms,
+            hands=[still_hand, *frame.hands] if is_still_hand_first else [*frame.hands, still_hand],
+        )
+        for frame in snap(60)
+    ]
+
+    assert len(count_snaps(frames)) == 1
+
+
 def test_recontact_inside_release_window_needs_a_fresh_hold() -> None:
     frames = play(
         60,

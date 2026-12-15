@@ -128,10 +128,9 @@ def render_preview(
 ) -> Image:
     draw_hands(image, frame.hands)
     preview = np.asarray(cv2.flip(image, 1), dtype=np.uint8)
-    phases = detector.phase_by_side
     hand_lines = [
-        f"{hand.side}: {phases.get(hand.side, 'idle')}  gap {measure(hand).gap:.2f}"
-        for hand in frame.hands
+        f"{hand.side}: {phase}  gap {measure(hand).gap:.2f}"
+        for hand, phase in zip(frame.hands, detector.phase_by_hand, strict=True)
     ]
     draw_status(
         preview, [f"fps {clock.fps:.0f}", f"snaps {snaps.count}  (r resets, q quits)", *hand_lines]

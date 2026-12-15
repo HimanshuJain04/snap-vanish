@@ -26,6 +26,7 @@ class SnapThresholds:
     min_drop_speed: float = 4.0
     release_window_ms: int = 250
     max_missing_ms: int = 150
+    max_wrist_jump: float = 1.0
     cooldown_ms: int = 500
 
 
@@ -37,13 +38,17 @@ class HandMeasure:
     palm_distance: float
 
 
+def hand_size(hand: Hand) -> float:
+    return float(np.linalg.norm(hand.points[WRIST] - hand.points[MIDDLE_MCP]))
+
+
 def measure(hand: Hand) -> HandMeasure:
     points = hand.points
-    hand_size = float(np.linalg.norm(points[WRIST] - points[MIDDLE_MCP]))
+    size = hand_size(hand)
     palm = points[[WRIST, THUMB_CMC, THUMB_MCP]].mean(axis=0)
     return HandMeasure(
-        gap=float(np.linalg.norm(points[THUMB_TIP] - points[MIDDLE_TIP])) / hand_size,
-        palm_distance=float(np.linalg.norm(points[MIDDLE_TIP] - palm)) / hand_size,
+        gap=float(np.linalg.norm(points[THUMB_TIP] - points[MIDDLE_TIP])) / size,
+        palm_distance=float(np.linalg.norm(points[MIDDLE_TIP] - palm)) / size,
     )
 
 
@@ -55,14 +60,14 @@ class Phase(Enum):
 
 @dataclass
 class HandState:
+    wrist: Points
+    last_seen_ms: int
     phase: Phase = Phase.IDLE
     contact_start_ms: int = 0
     last_contact_ms: int = 0
     palm_distance_at_contact: float = 0.0
     release_start_ms: int = 0
-    last_seen_ms: int = 0
     cooldown_until_ms: int = 0
-    last_wrist: Points | None = None
 
     def start_contact(self, timestamp_ms: int, palm_distance: float) -> None:
         self.phase = Phase.TOUCHING
@@ -76,45 +81,53 @@ class HandState:
 
 @dataclass
 class SnapDetector:
-    """Feeds on frames in timestamp order; `update` returns True on the frame a snap completes."""
+    """Frames in timestamp order; `update` is True on a snap. Tracks hands by wrist, not label."""
 
     thresholds: SnapThresholds = field(default_factory=SnapThresholds)
-    states: dict[str, HandState] = field(default_factory=dict)
-
-    @property
-    def phase_by_side(self) -> dict[str, str]:
-        return {side: state.phase.value for side, state in self.states.items()}
+    tracks: list[HandState] = field(default_factory=list)
+    phase_by_hand: list[str] = field(default_factory=list)
 
     def update(self, frame: Frame) -> bool:
-        """When two hands share a side label, only the one nearest that side's last wrist counts."""
-        self._forget_missing_hands(frame)
+        self.tracks = [
+            track
+            for track in self.tracks
+            if frame.timestamp_ms - track.last_seen_ms <= self.thresholds.max_missing_ms
+        ]
+        matched_tracks = self._match_tracks(frame)
         is_snap = False
-        for hand in self._one_hand_per_side(frame.hands):
-            state = self.states.setdefault(hand.side, HandState())
-            state.last_seen_ms = frame.timestamp_ms
-            state.last_wrist = hand.points[WRIST]
-            if self._step(state, measure(hand), frame.timestamp_ms):
+        for hand, track in zip(frame.hands, matched_tracks, strict=True):
+            track.wrist = hand.points[WRIST]
+            track.last_seen_ms = frame.timestamp_ms
+            if self._step(track, measure(hand), frame.timestamp_ms):
                 is_snap = True
+        self.phase_by_hand = [track.phase.value for track in matched_tracks]
         return is_snap
 
-    def _one_hand_per_side(self, hands: list[Hand]) -> list[Hand]:
-        chosen: dict[str, Hand] = {}
-        for hand in hands:
-            current = chosen.get(hand.side)
-            if current is None or self._wrist_jump(hand) < self._wrist_jump(current):
-                chosen[hand.side] = hand
-        return list(chosen.values())
-
-    def _wrist_jump(self, hand: Hand) -> float:
-        state = self.states.get(hand.side)
-        if state is None or state.last_wrist is None:
-            return 0.0
-        return float(np.linalg.norm(hand.points[WRIST] - state.last_wrist))
-
-    def _forget_missing_hands(self, frame: Frame) -> None:
-        for state in self.states.values():
-            if frame.timestamp_ms - state.last_seen_ms > self.thresholds.max_missing_ms:
-                state.phase = Phase.IDLE
+    def _match_tracks(self, frame: Frame) -> list[HandState]:
+        candidates = sorted(
+            (
+                float(np.linalg.norm(hand.points[WRIST] - track.wrist)) / hand_size(hand),
+                hand_index,
+                track_index,
+            )
+            for hand_index, hand in enumerate(frame.hands)
+            for track_index, track in enumerate(self.tracks)
+        )
+        matched: dict[int, HandState] = {}
+        used_track_indexes: set[int] = set()
+        for wrist_jump, hand_index, track_index in candidates:
+            if wrist_jump > self.thresholds.max_wrist_jump:
+                break
+            if hand_index in matched or track_index in used_track_indexes:
+                continue
+            matched[hand_index] = self.tracks[track_index]
+            used_track_indexes.add(track_index)
+        for hand_index, hand in enumerate(frame.hands):
+            if hand_index not in matched:
+                new_track = HandState(wrist=hand.points[WRIST], last_seen_ms=frame.timestamp_ms)
+                self.tracks.append(new_track)
+                matched[hand_index] = new_track
+        return [matched[hand_index] for hand_index in range(len(frame.hands))]
 
     def _step(self, state: HandState, hand: HandMeasure, timestamp_ms: int) -> bool:
         limits = self.thresholds
