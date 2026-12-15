@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 from hand_poses import OPEN, make_hand
@@ -10,9 +11,18 @@ from snap_vanish.camera import Image
 from snap_vanish.hands import Hand
 from snap_vanish.segment import Mask
 from snap_vanish.session import EXIT_SETUP_FAILED, EXIT_VIRTUAL_CAMERA_LOST, mirror
+from snap_vanish.settings import Settings
 
 WIDTH = 1280
 HEIGHT = 720
+
+
+@pytest.fixture(autouse=True)
+def isolated_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    last_profile = tmp_path / "last_profile"
+    monkeypatch.setattr(app, "load_settings", lambda: Settings())
+    monkeypatch.setattr(app, "LAST_PROFILE_PATH", last_profile)
+    return last_profile
 
 
 class StillTracker:
@@ -93,7 +103,7 @@ def test_missing_obs_exits_as_setup_failure(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr("snap_vanish.virtual_camera.pyvirtualcam.Camera", fail)
     monkeypatch.setattr(app, "HandTracker", lambda: _NullContext())
     monkeypatch.setattr(app, "PersonSegmenter", lambda: _NullContext())
-    monkeypatch.setattr(app, "open_camera", lambda index: _FakeCapture())
+    monkeypatch.setattr(app, "open_camera", lambda *args: _FakeCapture())
 
     assert app.main(["--background", str(Path("unused.png"))]) == EXIT_SETUP_FAILED
 
@@ -113,7 +123,7 @@ def test_virtual_camera_that_fails_to_close_still_exits_with_its_own_code(
     monkeypatch.setattr(app, "load_background", lambda *args: np.zeros((1, 1, 3), np.uint8))
     monkeypatch.setattr(app, "HandTracker", lambda: _NullContext())
     monkeypatch.setattr(app, "PersonSegmenter", lambda: _NullContext())
-    monkeypatch.setattr(app, "open_camera", lambda index: _FakeCapture())
+    monkeypatch.setattr(app, "open_camera", lambda *args: _FakeCapture())
     monkeypatch.setattr(app, "open_virtual_camera", lambda *args: VanishedVirtualCamera())
     monkeypatch.setattr(app, "render_frames", lambda image, *args: (image, image))
 
@@ -194,3 +204,30 @@ def test_vanish_request_is_used_up_by_the_next_frame() -> None:
     render_frames(camera_image(), 1000 + 5000, pipeline, state)
 
     assert not state.is_vanish_requested
+
+
+def test_switching_profile_loads_its_background_and_remembers_it(
+    tmp_path: Path, isolated_settings: Path
+) -> None:
+    picture = tmp_path / "zoom.png"
+    cv2.imwrite(str(picture), np.full((HEIGHT, WIDTH, 3), (1, 2, 3), dtype=np.uint8))
+    pipeline, state = make_pipeline(), LiveState()
+
+    app.switch_profile("zoom", pipeline, state, Settings(backgrounds={"zoom": picture}))
+
+    assert state.profile == "zoom"
+    assert tuple(pipeline.background[0, 0]) == (1, 2, 3)
+    assert isolated_settings.read_text(encoding="utf-8").strip() == "zoom"
+
+
+def test_switching_to_a_broken_profile_keeps_the_current_background(
+    tmp_path: Path, isolated_settings: Path
+) -> None:
+    pipeline, state = make_pipeline(), LiveState()
+    before = pipeline.background.copy()
+
+    app.switch_profile("teams", pipeline, state, Settings(backgrounds={"teams": tmp_path / "x"}))
+
+    assert state.profile == "meet"
+    np.testing.assert_array_equal(pipeline.background, before)
+    assert not isolated_settings.exists()

@@ -8,14 +8,13 @@ from typing import Protocol
 
 import cv2
 
-from snap_vanish.camera import DEFAULT_HEIGHT, DEFAULT_WIDTH, Image, open_camera, read_frame
+from snap_vanish.camera import Image, open_camera, read_frame
 from snap_vanish.compositing import composite, cover_resize, load_background, refine_mask
 from snap_vanish.dust import Dust
 from snap_vanish.errors import SetupError
 from snap_vanish.hands import Frame, Hand, HandTracker
 from snap_vanish.segment import Mask, PersonSegmenter
 from snap_vanish.session import (
-    DEFAULT_CAMERA_INDEX,
     EXIT_CAMERA_LOST,
     EXIT_OK,
     EXIT_SETUP_FAILED,
@@ -27,6 +26,14 @@ from snap_vanish.session import (
     mirror,
     render_preview,
 )
+from snap_vanish.settings import (
+    LAST_PROFILE_PATH,
+    PROFILE_NAMES,
+    Settings,
+    choose_profile,
+    load_settings,
+    save_last_profile,
+)
 from snap_vanish.snap import SnapDetector
 from snap_vanish.timeline import EffectState, EffectTimeline, EffectTimings
 from snap_vanish.virtual_camera import VirtualCamera, open_virtual_camera
@@ -34,9 +41,10 @@ from snap_vanish.virtual_camera import VirtualCamera, open_virtual_camera
 logger = logging.getLogger(__name__)
 
 WINDOW_TITLE = "snap-vanish"
-HELP_TEXT = "space vanishes, d hides this, q quits"
+HELP_TEXT = "1-4 profile, space vanishes, d hides this, q quits"
 OVERLAY_KEY = ord("d")
 VANISH_KEY = ord(" ")
+PROFILE_KEYS = {ord(str(number)): name for number, name in enumerate(PROFILE_NAMES, start=1)}
 
 
 class HandSource(Protocol):
@@ -64,6 +72,7 @@ class LiveState:
     dust: Dust | None = None
     is_overlay_visible: bool = True
     is_vanish_requested: bool = False
+    profile: str = PROFILE_NAMES[0]
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -71,13 +80,16 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         prog="snap-vanish",
         description="Cut yourself out over a background picture and send it to OBS Virtual Camera.",
     )
+    parser.add_argument("--camera", type=int, help="camera index (default: config.toml, else 0)")
     parser.add_argument(
-        "--camera", type=int, default=DEFAULT_CAMERA_INDEX, help="camera index (default 0)"
+        "--profile",
+        choices=PROFILE_NAMES,
+        help="meeting app profile (default: the last one used, else config.toml)",
     )
     parser.add_argument(
         "--background",
         type=Path,
-        help="background picture (default: backgrounds/default.png, else clouds)",
+        help="background picture for this run (default: the profile's picture)",
     )
     parser.add_argument(
         "--no-virtual-camera",
@@ -108,7 +120,7 @@ def render_frames(
         state.detector,
         state.clock,
         state.snaps,
-        f"{effect_state}  {HELP_TEXT}",
+        f"{effect_state}  {state.profile}  {HELP_TEXT}",
     )
     return output, preview
 
@@ -149,8 +161,23 @@ def send_to_virtual_camera(pipeline: Pipeline, output: Image) -> int | None:
     return None
 
 
-def run_loop(capture: cv2.VideoCapture, pipeline: Pipeline) -> int:
-    state = LiveState()
+def switch_profile(name: str, pipeline: Pipeline, state: LiveState, settings: Settings) -> None:
+    """Load `name`'s background and remember it; keep the current one if it can't be loaded."""
+    try:
+        picture = settings.backgrounds.get(name)
+        pipeline.background = load_background(picture, settings.width, settings.height)
+    except SetupError as error:
+        logger.error("profile %s: %s; keeping the %s background", name, error, state.profile)
+        return
+    state.profile = name
+    save_last_profile(LAST_PROFILE_PATH, name)
+    logger.info("profile %s", name)
+
+
+def run_loop(
+    capture: cv2.VideoCapture, pipeline: Pipeline, settings: Settings, profile: str
+) -> int:
+    state = LiveState(timeline=EffectTimeline(settings.timings), profile=profile)
     while True:
         captured = read_frame(capture)
         if captured is None:
@@ -159,7 +186,7 @@ def run_loop(capture: cv2.VideoCapture, pipeline: Pipeline) -> int:
                 "Check the cable and whether another app took the camera."
             )
             return EXIT_CAMERA_LOST
-        image = cover_resize(captured, DEFAULT_WIDTH, DEFAULT_HEIGHT)
+        image = cover_resize(captured, settings.width, settings.height)
         output, preview = render_frames(image, state.clock.tick(), pipeline, state)
         exit_code = send_to_virtual_camera(pipeline, output)
         if exit_code is not None:
@@ -173,6 +200,8 @@ def run_loop(capture: cv2.VideoCapture, pipeline: Pipeline) -> int:
             state.is_overlay_visible = not state.is_overlay_visible
         if key == VANISH_KEY:
             state.is_vanish_requested = True
+        if key in PROFILE_KEYS:
+            switch_profile(PROFILE_KEYS[key], pipeline, state, settings)
 
 
 def close_virtual_camera(virtual_camera: VirtualCamera) -> None:
@@ -183,30 +212,36 @@ def close_virtual_camera(virtual_camera: VirtualCamera) -> None:
 
 
 def open_output(
-    stack: contextlib.ExitStack[bool | None], arguments: argparse.Namespace
+    stack: contextlib.ExitStack[bool | None], arguments: argparse.Namespace, settings: Settings
 ) -> VirtualCamera | None:
     if not arguments.is_virtual_camera_enabled:
         return None
-    virtual_camera = open_virtual_camera(DEFAULT_WIDTH, DEFAULT_HEIGHT)
+    virtual_camera = open_virtual_camera(settings.width, settings.height)
     stack.callback(close_virtual_camera, virtual_camera)
     return virtual_camera
 
 
 def run(arguments: argparse.Namespace) -> int:
-    background = load_background(arguments.background, DEFAULT_WIDTH, DEFAULT_HEIGHT)
+    settings = load_settings()
+    profile = choose_profile(arguments.profile, settings, LAST_PROFILE_PATH)
+    picture = arguments.background or settings.backgrounds.get(profile)
+    background = load_background(picture, settings.width, settings.height)
+    save_last_profile(LAST_PROFILE_PATH, profile)
+    logger.info("profile %s", profile)
+    camera_index = settings.camera_index if arguments.camera is None else arguments.camera
     with contextlib.ExitStack() as stack:
         tracker = stack.enter_context(HandTracker())
         segmenter = stack.enter_context(PersonSegmenter())
-        capture = open_camera(arguments.camera)
+        capture = open_camera(camera_index, settings.width, settings.height)
         stack.callback(capture.release)
         stack.callback(cv2.destroyAllWindows)
         pipeline = Pipeline(
             tracker=tracker,
             segmenter=segmenter,
             background=background,
-            virtual_camera=open_output(stack, arguments),
+            virtual_camera=open_output(stack, arguments, settings),
         )
-        return run_loop(capture, pipeline)
+        return run_loop(capture, pipeline, settings, profile)
 
 
 def main(argv: list[str] | None = None) -> int:

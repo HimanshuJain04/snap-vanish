@@ -225,3 +225,5 @@ __marimo__/
 # snap-vanish
 /models/
 /backgrounds/
+/config.toml
+/last_profile
