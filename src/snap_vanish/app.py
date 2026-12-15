@@ -71,7 +71,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--background",
         type=Path,
-        help="background picture (default: plain gray)",
+        help="background picture (default: backgrounds/default.png, else clouds)",
     )
     parser.add_argument(
         "--no-virtual-camera",

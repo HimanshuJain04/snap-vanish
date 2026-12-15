@@ -5,9 +5,10 @@ import numpy as np
 import pytest
 
 from snap_vanish.compositing import (
-    DEFAULT_BACKGROUND_BGR,
+    BUNDLED_BACKGROUND_PATH,
     composite,
     cover_resize,
+    default_background_path,
     load_background,
     refine_mask,
 )
@@ -47,10 +48,20 @@ def test_composite_half_mask_averages() -> None:
     np.testing.assert_allclose(result[0, 0], [100, 75, 150], atol=1)
 
 
-def test_load_background_none_is_solid_default() -> None:
-    background = load_background(None, WIDTH, HEIGHT)
+def test_default_background_is_bundled_clouds_without_local_file(tmp_path: Path) -> None:
+    assert default_background_path(tmp_path / "default.png") == BUNDLED_BACKGROUND_PATH
+    assert load_background(BUNDLED_BACKGROUND_PATH, 1280, 720).shape == (720, 1280, 3)
 
-    np.testing.assert_array_equal(background, solid(DEFAULT_BACKGROUND_BGR))
+
+def test_default_background_prefers_local_file(tmp_path: Path) -> None:
+    local = tmp_path / "default.png"
+    cv2.imwrite(str(local), solid(BACKGROUND_COLOR))
+
+    assert default_background_path(local) == local
+
+
+def test_load_background_none_loads_a_picture() -> None:
+    assert load_background(None, WIDTH, HEIGHT).shape == (HEIGHT, WIDTH, 3)
 
 
 def test_load_background_cover_crops_portrait_image(tmp_path: Path) -> None:

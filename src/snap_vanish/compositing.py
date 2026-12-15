@@ -5,9 +5,11 @@ import numpy as np
 
 from snap_vanish.camera import Image
 from snap_vanish.errors import SetupError
+from snap_vanish.paths import PROJECT_ROOT
 from snap_vanish.segment import Mask
 
-DEFAULT_BACKGROUND_BGR = (48, 48, 48)
+BUNDLED_BACKGROUND_PATH = Path(__file__).resolve().parent / "assets" / "clouds.png"
+LOCAL_BACKGROUND_PATH = PROJECT_ROOT / "backgrounds" / "default.png"
 MASK_BACKGROUND_BELOW = 0.3
 MASK_PERSON_ABOVE = 0.7
 GUIDE_DOWNSCALE = 2
@@ -30,10 +32,15 @@ def cover_resize(image: Image, width: int, height: int) -> Image:
     return np.ascontiguousarray(scaled[top : top + height, left : left + width], dtype=np.uint8)
 
 
+def default_background_path(local_path: Path = LOCAL_BACKGROUND_PATH) -> Path:
+    """`local_path` when that file exists (it is git-ignored), else the bundled clouds picture."""
+    return local_path if local_path.is_file() else BUNDLED_BACKGROUND_PATH
+
+
 def load_background(path: Path | None, width: int, height: int) -> Image:
-    """`path` cover-resized to width x height, solid gray for None; SetupError if unreadable."""
+    """`path` (or the default background) cover-resized to width x height; SetupError if bad."""
     if path is None:
-        return np.full((height, width, 3), DEFAULT_BACKGROUND_BGR, dtype=np.uint8)
+        path = default_background_path()
     if not path.is_file():
         raise SetupError(f"no file at {path}")
     picture = cv2.imread(str(path), cv2.IMREAD_COLOR)

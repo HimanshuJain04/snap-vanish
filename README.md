@@ -54,7 +54,7 @@ Then run:
 uv run snap-vanish --background ~/Pictures/office.jpg
 ```
 
-Without `--background` the background is plain gray. The first run downloads MediaPipe's multiclass selfie segmentation model (16 MB) into `models/`. The preview window is mirrored and shows hand landmarks and fps; `d` hides that overlay and `q` quits. The virtual camera always gets the plain, unmirrored picture. `--no-virtual-camera` runs the preview alone, without OBS. Quit OBS before starting snap-vanish, and don't click Start Virtual Camera in OBS while it runs, or OBS takes over the camera feed.
+Without `--background`, snap-vanish uses `backgrounds/default.png` if you put a picture there (the folder is git-ignored, so your own picture stays on your machine), and otherwise a sky with drawn clouds. The first run downloads MediaPipe's multiclass selfie segmentation model (16 MB) into `models/`. The preview window is mirrored and shows hand landmarks and fps; `d` hides that overlay and `q` quits. The virtual camera always gets the plain, unmirrored picture. `--no-virtual-camera` runs the preview alone, without OBS. Quit OBS before starting snap-vanish, and don't click Start Virtual Camera in OBS while it runs, or OBS takes over the camera feed.
 
 ## Development
 
