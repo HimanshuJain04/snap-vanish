@@ -34,6 +34,19 @@ def test_start_shows_the_frozen_cutout() -> None:
     assert float(difference.mean()) < 1.0
 
 
+def test_soft_cutout_edge_does_not_pop_on_the_snap_frame() -> None:
+    frame, mask, background = scene()
+    edge = (BODY_SLICE[0], slice(200, 205))
+    frame[edge] = BODY_COLOR
+    mask[edge] = 0.4
+
+    rendered = Dust.from_cutout(frame, mask, DISSOLVE_MS, seed=1).render(background, 0)
+
+    live = composite(frame, mask, background)
+    difference = np.abs(rendered[edge].astype(int) - live[edge].astype(int))
+    assert float(difference.mean()) < 2.0
+
+
 def test_frozen_body_ignores_later_camera_frames() -> None:
     frame, mask, background = scene()
     dust = Dust.from_cutout(frame, mask, DISSOLVE_MS, seed=1)
@@ -49,7 +62,7 @@ def test_body_erodes_away_during_the_dissolve() -> None:
     frame, mask, background = scene()
     dust = Dust.from_cutout(frame, mask, DISSOLVE_MS, seed=1)
 
-    left = [body_pixels_left(dust.render(background, ms)) for ms in (0, 600, 1200, 1800)]
+    left = [body_pixels_left(dust.render(background, ms)) for ms in (0, 600, 1200, 2000)]
 
     assert left[0] > left[1] > left[2] > left[3] == 0
 
@@ -66,7 +79,9 @@ def test_dust_drifts_above_the_body() -> None:
 def test_end_of_dissolve_shows_only_background() -> None:
     frame, mask, background = scene()
 
-    rendered = Dust.from_cutout(frame, mask, DISSOLVE_MS, seed=1).render(background, DISSOLVE_MS)
+    dust = Dust.from_cutout(frame, mask, DISSOLVE_MS, seed=1)
+
+    rendered = dust.render(background, DISSOLVE_MS - 1)
 
     np.testing.assert_array_equal(rendered, background)
 

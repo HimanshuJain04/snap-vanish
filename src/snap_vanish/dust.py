@@ -118,16 +118,16 @@ class Dust:
     def from_cutout(
         cls, frame: Image, mask: Mask, dissolve_ms: int, seed: int | None = None
     ) -> "Dust":
-        body = mask > PERSON_ABOVE
+        visible = mask > 0
         release_span_ms = max(0, dissolve_ms - FLAKE_LIFETIME_MS - EROSION_EDGE_MS)
         release_ms = np.zeros(mask.shape, dtype=np.float32)
-        if body.any():
-            release_ms = release_order(mask.shape, body, seed) * release_span_ms
+        if visible.any():
+            release_ms = release_order(mask.shape, visible, seed) * release_span_ms
         return cls(
             frame=frame.copy(),
-            mask=np.where(body, mask, 0.0).astype(np.float32),
+            mask=mask.copy(),
             release_ms=release_ms,
-            flakes=sample_flakes(frame, body, release_ms, seed),
+            flakes=sample_flakes(frame, mask > PERSON_ABOVE, release_ms, seed),
         )
 
     def render(self, background: Image, elapsed_ms: int) -> Image:

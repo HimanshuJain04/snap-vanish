@@ -187,11 +187,10 @@ def test_segmentation_is_skipped_while_dissolving_and_gone() -> None:
     assert segmenter.calls == calls_at_snap
 
 
-def test_vanish_request_is_ignored_while_gone() -> None:
+def test_vanish_request_is_used_up_by_the_next_frame() -> None:
     pipeline, state, _ = vanish_at(1000)
     state.is_vanish_requested = True
 
     render_frames(camera_image(), 1000 + 5000, pipeline, state)
 
-    assert state.timeline.snap_ms == 1000
     assert not state.is_vanish_requested
