@@ -101,14 +101,15 @@ def render_frames(
     output = render_effect(image, timestamp_ms, is_triggered, pipeline, state)
     if not state.is_overlay_visible:
         return output, mirror(output)
-    effect_state = state.timeline.at(timestamp_ms).state.value
+    effect_state = state.timeline.at(timestamp_ms).state
     preview = render_preview(
         output.copy(),
         frame,
         state.detector,
         state.clock,
         state.snaps,
-        f"{effect_state}  {HELP_TEXT}",
+        f"{effect_state.value}  {HELP_TEXT}",
+        are_hands_visible=effect_state is EffectState.LIVE,
     )
     return output, preview
 

@@ -71,9 +71,11 @@ def render_preview(
     clock: SessionClock,
     snaps: SnapCounter,
     help_text: str,
+    are_hands_visible: bool = True,
 ) -> Image:
-    """Draws landmarks on `image` in place, then returns a mirrored copy with status text."""
-    draw_hands(image, frame.hands)
+    """Draws landmarks (if visible) on `image` in place; returns a mirrored copy with status."""
+    if are_hands_visible:
+        draw_hands(image, frame.hands)
     preview = mirror(image)
     hand_lines = [
         f"{hand.side}: {phase}  gap {measure(hand).gap:.2f}"

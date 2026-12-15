@@ -194,3 +194,20 @@ def test_vanish_request_is_used_up_by_the_next_frame() -> None:
     render_frames(camera_image(), 1000 + 5000, pipeline, state)
 
     assert not state.is_vanish_requested
+
+
+def preview_at_wrist(timestamp_ms: int, pipeline: Pipeline, state: LiveState) -> bool:
+    """True when the preview shows a landmark over the wrist, not the plain mirrored output."""
+    output, preview = render_frames(camera_image(), timestamp_ms, pipeline, state)
+    wrist_x, wrist_y = (int(value) for value in make_hand(OPEN).points[0])
+    mirrored_x = WIDTH - 1 - wrist_x
+    return tuple(preview[wrist_y, mirrored_x]) != tuple(mirror(output)[wrist_y, mirrored_x])
+
+
+def test_hand_landmarks_are_hidden_from_the_preview_while_vanished() -> None:
+    pipeline, state, _ = vanish_at(1000)
+    state.is_overlay_visible = True
+
+    assert not preview_at_wrist(1000 + 1500, pipeline, state)
+    assert not preview_at_wrist(1000 + 5000, pipeline, state)
+    assert preview_at_wrist(1000 + 20000, pipeline, state)
