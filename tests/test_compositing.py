@@ -1,0 +1,68 @@
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from snap_vanish.compositing import DEFAULT_BACKGROUND_BGR, composite, load_background
+
+WIDTH = 64
+HEIGHT = 36
+FRAME_COLOR = (200, 100, 50)
+BACKGROUND_COLOR = (0, 50, 250)
+
+
+def solid(color: tuple[int, int, int], height: int = HEIGHT, width: int = WIDTH) -> np.ndarray:
+    return np.full((height, width, 3), color, dtype=np.uint8)
+
+
+def test_composite_full_mask_returns_frame() -> None:
+    mask = np.ones((HEIGHT, WIDTH), dtype=np.float32)
+
+    result = composite(solid(FRAME_COLOR), mask, solid(BACKGROUND_COLOR))
+
+    np.testing.assert_array_equal(result, solid(FRAME_COLOR))
+
+
+def test_composite_empty_mask_returns_background() -> None:
+    mask = np.zeros((HEIGHT, WIDTH), dtype=np.float32)
+
+    result = composite(solid(FRAME_COLOR), mask, solid(BACKGROUND_COLOR))
+
+    np.testing.assert_array_equal(result, solid(BACKGROUND_COLOR))
+
+
+def test_composite_half_mask_averages() -> None:
+    mask = np.full((HEIGHT, WIDTH), 0.5, dtype=np.float32)
+
+    result = composite(solid(FRAME_COLOR), mask, solid(BACKGROUND_COLOR))
+
+    np.testing.assert_allclose(result[0, 0], [100, 75, 150], atol=1)
+
+
+def test_load_background_none_is_solid_default() -> None:
+    background = load_background(None, WIDTH, HEIGHT)
+
+    np.testing.assert_array_equal(background, solid(DEFAULT_BACKGROUND_BGR))
+
+
+def test_load_background_cover_crops_portrait_image(tmp_path: Path) -> None:
+    portrait = solid((255, 0, 0), height=800, width=400)
+    portrait[350:450] = (0, 0, 255)
+    path = tmp_path / "portrait.png"
+    cv2.imwrite(str(path), portrait)
+
+    background = load_background(path, width=1280, height=720)
+
+    assert background.shape == (720, 1280, 3)
+    assert tuple(background[360, 640]) == (0, 0, 255)
+    assert tuple(background[0, 640]) == (255, 0, 0)
+    assert tuple(background[100, 640]) == (255, 0, 0)
+
+
+def test_load_background_unreadable_file_names_the_path(tmp_path: Path) -> None:
+    path = tmp_path / "not-an-image.png"
+    path.write_text("hello", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="not-an-image.png"):
+        load_background(path, WIDTH, HEIGHT)
