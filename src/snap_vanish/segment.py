@@ -1,4 +1,3 @@
-import logging
 from types import TracebackType
 from typing import Any, Self
 
@@ -9,8 +8,6 @@ from numpy.typing import NDArray
 
 from snap_vanish.camera import Image
 from snap_vanish.models import SELFIE_MULTICLASS_SEGMENTER, ensure_model
-
-logger = logging.getLogger(__name__)
 
 Mask = NDArray[np.float32]
 
@@ -31,18 +28,13 @@ def create_segmenter(delegate: Any) -> Any:
 
 
 class PersonSegmenter:
-    """MediaPipe multiclass selfie segmenter in VIDEO mode, on the GPU when available.
+    """MediaPipe multiclass selfie segmenter in VIDEO mode on the CPU.
 
     Timestamps passed to `mask` must increase.
     """
 
     def __init__(self) -> None:
-        delegate = mp.tasks.BaseOptions.Delegate
-        try:
-            self._segmenter: Any = create_segmenter(delegate.GPU)
-        except RuntimeError as error:
-            logger.warning("GPU segmentation unavailable (%s); using the slower CPU", error)
-            self._segmenter = create_segmenter(delegate.CPU)
+        self._segmenter: Any = create_segmenter(mp.tasks.BaseOptions.Delegate.CPU)
 
     def __enter__(self) -> Self:
         return self
