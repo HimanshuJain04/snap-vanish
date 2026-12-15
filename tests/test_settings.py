@@ -1,0 +1,135 @@
+from pathlib import Path
+
+import pytest
+
+from snap_vanish.errors import SetupError
+from snap_vanish.paths import PROJECT_ROOT
+from snap_vanish.settings import (
+    PROFILE_NAMES,
+    Settings,
+    choose_profile,
+    load_settings,
+    save_last_profile,
+)
+from snap_vanish.timeline import EffectTimings
+
+
+def write_config(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "config.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_missing_config_gives_defaults(tmp_path: Path) -> None:
+    settings = load_settings(tmp_path / "config.toml")
+
+    assert settings == Settings()
+    assert settings.timings == EffectTimings()
+    assert (settings.width, settings.height) == (1280, 720)
+    assert settings.active_profile == "meet"
+
+
+def test_full_config_is_read(tmp_path: Path) -> None:
+    path = write_config(
+        tmp_path,
+        """
+gone_seconds = 4
+dissolve_seconds = 2.5
+active_profile = "zoom"
+
+[camera]
+index = 1
+width = 1920
+height = 1080
+
+[profiles]
+meet = "~/Pictures/office.jpg"
+zoom = "pictures/beach.png"
+""",
+    )
+
+    settings = load_settings(path)
+
+    assert settings.timings == EffectTimings(dissolve_ms=2500, gone_ms=4000)
+    assert (settings.camera_index, settings.width, settings.height) == (1, 1920, 1080)
+    assert settings.active_profile == "zoom"
+    assert settings.backgrounds == {
+        "meet": Path("~/Pictures/office.jpg").expanduser(),
+        "zoom": tmp_path / "pictures" / "beach.png",
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("gone_secs = 4", "gone_secs"),
+        ("gone_seconds = -1", "gone_seconds"),
+        ("gone_seconds = true", "gone_seconds"),
+        ('dissolve_seconds = "3"', "dissolve_seconds"),
+        ('active_profile = "skype"', "active_profile"),
+        ("[camera]\nindex = -1", "index"),
+        ("[camera]\nwidth = 0", "width"),
+        ('[camera]\nheight = "720"', "height"),
+        ("[camera]\nfps = 60", "fps"),
+        ('[profiles]\nskype = "a.png"', "skype"),
+        ("[profiles]\nmeet = 3", "meet"),
+        ("camera = 1", "camera"),
+        ("gone_seconds = ", "config.toml"),
+        ("gone_seconds = 0.01", "gone_seconds"),
+        ("gone_seconds = 99999999999999999999999999999999999", "gone_seconds"),
+        ("dissolve_seconds = nan", "dissolve_seconds"),
+        ("dissolve_seconds = inf", "dissolve_seconds"),
+        ("[camera]\nwidth = 19200", "width"),
+        ("[camera]\nindex = 1000", "index"),
+    ],
+)
+def test_bad_config_names_the_problem(tmp_path: Path, text: str, message: str) -> None:
+    path = write_config(tmp_path, text)
+
+    with pytest.raises(SetupError, match=message):
+        load_settings(path)
+
+
+def test_profile_flag_wins(tmp_path: Path) -> None:
+    last_profile = tmp_path / "last_profile"
+    save_last_profile(last_profile, "teams")
+
+    assert choose_profile("discord", Settings(active_profile="zoom"), last_profile) == "discord"
+
+
+def test_last_used_profile_beats_config(tmp_path: Path) -> None:
+    last_profile = tmp_path / "last_profile"
+    save_last_profile(last_profile, "teams")
+
+    assert choose_profile(None, Settings(active_profile="zoom"), last_profile) == "teams"
+
+
+def test_config_profile_used_without_history(tmp_path: Path) -> None:
+    assert choose_profile(None, Settings(active_profile="zoom"), tmp_path / "missing") == "zoom"
+
+
+def test_unknown_last_profile_is_ignored(tmp_path: Path) -> None:
+    last_profile = tmp_path / "last_profile"
+    last_profile.write_text("skype\n", encoding="utf-8")
+
+    assert choose_profile(None, Settings(active_profile="zoom"), last_profile) == "zoom"
+
+
+def test_profiles_are_the_four_meeting_apps_in_key_order() -> None:
+    assert PROFILE_NAMES == ("meet", "teams", "discord", "zoom")
+
+
+def test_committed_example_config_is_valid() -> None:
+    example = PROJECT_ROOT / "config.example.toml"
+
+    settings = load_settings(example)
+
+    assert settings.timings == EffectTimings()
+    assert set(settings.backgrounds) == set(PROFILE_NAMES)
+
+
+def test_unreadable_last_profile_is_ignored(tmp_path: Path) -> None:
+    last_profile = tmp_path / "last_profile"
+    last_profile.write_bytes(b"\xff\xfe")
+
+    assert choose_profile(None, Settings(active_profile="zoom"), last_profile) == "zoom"
