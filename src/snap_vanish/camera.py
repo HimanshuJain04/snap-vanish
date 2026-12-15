@@ -1,12 +1,16 @@
 import logging
 
 import cv2
+import numpy as np
+from numpy.typing import NDArray
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_WIDTH = 1280
 DEFAULT_HEIGHT = 720
 REQUESTED_FPS = 60
+
+Image = NDArray[np.uint8]
 
 CAMERA_PERMISSION_HINT = (
     "Check that no other app holds the camera and that your terminal has camera access in "
@@ -45,3 +49,11 @@ def open_camera(
         fps,
     )
     return capture
+
+
+def read_frame(capture: cv2.VideoCapture) -> Image | None:
+    """Next BGR frame from `capture`, or None when the camera stops delivering."""
+    is_read_ok, frame = capture.read()
+    if not is_read_ok:
+        return None
+    return np.asarray(frame, dtype=np.uint8)

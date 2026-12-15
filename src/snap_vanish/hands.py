@@ -7,6 +7,7 @@ import mediapipe as mp
 import numpy as np
 from numpy.typing import NDArray
 
+from snap_vanish.camera import Image
 from snap_vanish.models import HAND_LANDMARKER, ensure_model
 
 LANDMARK_COUNT = 21
@@ -51,7 +52,7 @@ class HandTracker:
     ) -> None:
         self._landmarker.close()
 
-    def track(self, frame_bgr: NDArray[np.uint8], timestamp_ms: int) -> list[Hand]:
+    def track(self, frame_bgr: Image, timestamp_ms: int) -> list[Hand]:
         height, width = frame_bgr.shape[:2]
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
