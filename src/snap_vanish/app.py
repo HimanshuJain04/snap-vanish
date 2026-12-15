@@ -10,6 +10,7 @@ import cv2
 
 from snap_vanish.camera import DEFAULT_HEIGHT, DEFAULT_WIDTH, Image, open_camera, read_frame
 from snap_vanish.compositing import composite, cover_resize, load_background, refine_mask
+from snap_vanish.dust import Dust
 from snap_vanish.errors import SetupError
 from snap_vanish.hands import Frame, Hand, HandTracker
 from snap_vanish.segment import Mask, PersonSegmenter
@@ -27,13 +28,15 @@ from snap_vanish.session import (
     render_preview,
 )
 from snap_vanish.snap import SnapDetector
+from snap_vanish.timeline import EffectState, EffectTimeline, EffectTimings
 from snap_vanish.virtual_camera import VirtualCamera, open_virtual_camera
 
 logger = logging.getLogger(__name__)
 
 WINDOW_TITLE = "snap-vanish"
-HELP_TEXT = "d hides this, q quits"
+HELP_TEXT = "space vanishes, d hides this, q quits"
 OVERLAY_KEY = ord("d")
+VANISH_KEY = ord(" ")
 
 
 class HandSource(Protocol):
@@ -57,7 +60,10 @@ class LiveState:
     detector: SnapDetector = field(default_factory=SnapDetector)
     clock: SessionClock = field(default_factory=SessionClock)
     snaps: SnapCounter = field(default_factory=SnapCounter)
+    timeline: EffectTimeline = field(default_factory=lambda: EffectTimeline(EffectTimings()))
+    dust: Dust | None = None
     is_overlay_visible: bool = True
+    is_vanish_requested: bool = False
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -68,7 +74,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--camera", type=int, default=DEFAULT_CAMERA_INDEX, help="camera index (default 0)"
     )
-    parser.add_argument("--background", type=Path, help="background picture (default: plain gray)")
+    parser.add_argument(
+        "--background",
+        type=Path,
+        help="background picture (default: backgrounds/default.png, else clouds)",
+    )
     parser.add_argument(
         "--no-virtual-camera",
         dest="is_virtual_camera_enabled",
@@ -83,16 +93,44 @@ def render_frames(
 ) -> tuple[Image, Image]:
     """(virtual camera frame: unmirrored, no overlay; preview frame: mirrored, overlay if on)."""
     frame = Frame(timestamp_ms=timestamp_ms, hands=pipeline.tracker.track(image, timestamp_ms))
-    if state.detector.update(frame):
+    is_snap = state.detector.update(frame)
+    if is_snap:
         state.snaps.record(timestamp_ms)
-    mask = refine_mask(pipeline.segmenter.mask(image, timestamp_ms))
-    output = composite(image, mask, pipeline.background)
+    is_triggered = is_snap or state.is_vanish_requested
+    state.is_vanish_requested = False
+    output = render_effect(image, timestamp_ms, is_triggered, pipeline, state)
     if not state.is_overlay_visible:
         return output, mirror(output)
+    effect_state = state.timeline.at(timestamp_ms).state.value
     preview = render_preview(
-        output.copy(), frame, state.detector, state.clock, state.snaps, HELP_TEXT
+        output.copy(),
+        frame,
+        state.detector,
+        state.clock,
+        state.snaps,
+        f"{effect_state}  {HELP_TEXT}",
     )
     return output, preview
+
+
+def render_effect(
+    image: Image, timestamp_ms: int, is_triggered: bool, pipeline: Pipeline, state: LiveState
+) -> Image:
+    """The virtual camera frame for the effect state at `timestamp_ms`."""
+    moment = state.timeline.at(timestamp_ms)
+    background = pipeline.background
+    if moment.state is EffectState.LIVE:
+        mask = refine_mask(pipeline.segmenter.mask(image, timestamp_ms), image)
+        if is_triggered and state.timeline.on_snap(timestamp_ms):
+            state.dust = Dust.from_cutout(image, mask, state.timeline.timings.dissolve_ms)
+            return state.dust.render(background, 0)
+        return composite(image, mask, background)
+    if moment.state is EffectState.DISSOLVING and state.dust is not None:
+        return state.dust.render(background, moment.elapsed_ms)
+    if moment.state is EffectState.RETURNING:
+        mask = refine_mask(pipeline.segmenter.mask(image, timestamp_ms), image)
+        return composite(image, mask * moment.progress, background)
+    return background.copy()
 
 
 def send_to_virtual_camera(pipeline: Pipeline, output: Image) -> int | None:
@@ -133,6 +171,8 @@ def run_loop(capture: cv2.VideoCapture, pipeline: Pipeline) -> int:
             return EXIT_OK
         if key == OVERLAY_KEY:
             state.is_overlay_visible = not state.is_overlay_visible
+        if key == VANISH_KEY:
+            state.is_vanish_requested = True
 
 
 def close_virtual_camera(virtual_camera: VirtualCamera) -> None:

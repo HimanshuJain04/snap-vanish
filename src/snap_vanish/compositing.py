@@ -5,12 +5,16 @@ import numpy as np
 
 from snap_vanish.camera import Image
 from snap_vanish.errors import SetupError
+from snap_vanish.paths import PROJECT_ROOT
 from snap_vanish.segment import Mask
 
-DEFAULT_BACKGROUND_BGR = (48, 48, 48)
-MASK_FEATHER_KERNEL = 7
+BUNDLED_BACKGROUND_PATH = Path(__file__).resolve().parent / "assets" / "clouds.png"
+LOCAL_BACKGROUND_PATH = PROJECT_ROOT / "backgrounds" / "default.png"
 MASK_BACKGROUND_BELOW = 0.3
 MASK_PERSON_ABOVE = 0.7
+GUIDE_DOWNSCALE = 2
+GUIDE_RADIUS = 4
+GUIDE_EDGE_CONTRAST = 0.01 * 255
 
 
 def cover_resize(image: Image, width: int, height: int) -> Image:
@@ -28,10 +32,15 @@ def cover_resize(image: Image, width: int, height: int) -> Image:
     return np.ascontiguousarray(scaled[top : top + height, left : left + width], dtype=np.uint8)
 
 
+def default_background_path(local_path: Path = LOCAL_BACKGROUND_PATH) -> Path:
+    """`local_path` when that file exists (it is git-ignored), else the bundled clouds picture."""
+    return local_path if local_path.is_file() else BUNDLED_BACKGROUND_PATH
+
+
 def load_background(path: Path | None, width: int, height: int) -> Image:
-    """`path` cover-resized to width x height, solid gray for None; SetupError if unreadable."""
+    """`path` (or the default background) cover-resized to width x height; SetupError if bad."""
     if path is None:
-        return np.full((height, width, 3), DEFAULT_BACKGROUND_BGR, dtype=np.uint8)
+        path = default_background_path()
     if not path.is_file():
         raise SetupError(f"no file at {path}")
     picture = cv2.imread(str(path), cv2.IMREAD_COLOR)
@@ -42,17 +51,25 @@ def load_background(path: Path | None, width: int, height: int) -> Image:
     return cover_resize(np.asarray(picture, dtype=np.uint8), width, height)
 
 
-def refine_mask(mask: Mask) -> Mask:
-    """Smoothstep from MASK_BACKGROUND_BELOW (0) to MASK_PERSON_ABOVE (1), then feathered."""
+def snap_to_frame_edges(mask: Mask, frame: Image) -> Mask:
+    """Guided filter at reduced size, so mask edges follow the edges visible in `frame`."""
+    height, width = mask.shape
+    small_size = (max(1, width // GUIDE_DOWNSCALE), max(1, height // GUIDE_DOWNSCALE))
+    small_frame = cv2.resize(frame, small_size, interpolation=cv2.INTER_AREA)
+    small_mask = cv2.resize(mask, small_size, interpolation=cv2.INTER_AREA)
+    guided = cv2.ximgproc.guidedFilter(
+        guide=small_frame, src=small_mask, radius=GUIDE_RADIUS, eps=GUIDE_EDGE_CONTRAST**2
+    )
+    return np.asarray(cv2.resize(guided, (width, height), interpolation=cv2.INTER_LINEAR))
+
+
+def refine_mask(mask: Mask, frame: Image) -> Mask:
+    """Edges snapped to `frame`, then smoothstep from MASK_BACKGROUND_BELOW to MASK_PERSON_ABOVE."""
     span = MASK_PERSON_ABOVE - MASK_BACKGROUND_BELOW
-    ramp = np.clip((mask - MASK_BACKGROUND_BELOW) / span, 0.0, 1.0)
-    solid = ramp * ramp * (3.0 - 2.0 * ramp)
-    kernel = (MASK_FEATHER_KERNEL, MASK_FEATHER_KERNEL)
-    return np.asarray(cv2.GaussianBlur(solid, kernel, 0), dtype=np.float32)
+    ramp = np.clip((snap_to_frame_edges(mask, frame) - MASK_BACKGROUND_BELOW) / span, 0.0, 1.0)
+    return np.asarray(ramp * ramp * (3.0 - 2.0 * ramp), dtype=np.float32)
 
 
 def composite(frame: Image, mask: Mask, background: Image) -> Image:
     """Person from `frame` where `mask` is 1 over `background` where it is 0, blended between."""
-    weight = mask[..., np.newaxis]
-    blended = frame.astype(np.float32) * weight + background.astype(np.float32) * (1 - weight)
-    return np.rint(blended).astype(np.uint8)
+    return np.asarray(cv2.blendLinear(frame, background, mask, 1.0 - mask), dtype=np.uint8)

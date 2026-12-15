@@ -134,3 +134,63 @@ class _FakeCapture:
 
     def release(self) -> None:
         pass
+
+
+class CountingSegmenter(LeftHalfSegmenter):
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def mask(self, frame_bgr: Image, timestamp_ms: int) -> Mask:
+        self.calls += 1
+        return super().mask(frame_bgr, timestamp_ms)
+
+
+def vanish_at(snap_ms: int) -> tuple[Pipeline, LiveState, CountingSegmenter]:
+    segmenter = CountingSegmenter()
+    pipeline = make_pipeline()
+    pipeline.segmenter = segmenter
+    state = LiveState(is_overlay_visible=False, is_vanish_requested=True)
+    render_frames(camera_image(), snap_ms, pipeline, state)
+    return pipeline, state, segmenter
+
+
+def test_vanish_runs_dissolve_then_background_then_returns() -> None:
+    pipeline, state, _ = vanish_at(1000)
+    live, _ = render_frames(camera_image(), 0, make_pipeline(), LiveState())
+
+    gone, _ = render_frames(camera_image(), 1000 + 5000, pipeline, state)
+    returning, _ = render_frames(camera_image(), 1000 + 8250, pipeline, state)
+    back, _ = render_frames(camera_image(), 1000 + 9000, pipeline, state)
+
+    np.testing.assert_array_equal(gone, pipeline.background)
+    assert tuple(returning[HEIGHT // 2, 0]) == (5, 10, 15)
+    np.testing.assert_array_equal(back, live)
+
+
+def test_dissolve_frame_differs_from_live_and_from_background() -> None:
+    pipeline, state, _ = vanish_at(1000)
+    live, _ = render_frames(camera_image(), 0, make_pipeline(), LiveState())
+
+    dissolving, _ = render_frames(camera_image(), 1000 + 800, pipeline, state)
+
+    assert not np.array_equal(dissolving, live)
+    assert not np.array_equal(dissolving, pipeline.background)
+
+
+def test_segmentation_is_skipped_while_dissolving_and_gone() -> None:
+    pipeline, state, segmenter = vanish_at(1000)
+    calls_at_snap = segmenter.calls
+
+    for timestamp_ms in (1500, 2500, 5000, 8500):
+        render_frames(camera_image(), timestamp_ms, pipeline, state)
+
+    assert segmenter.calls == calls_at_snap
+
+
+def test_vanish_request_is_used_up_by_the_next_frame() -> None:
+    pipeline, state, _ = vanish_at(1000)
+    state.is_vanish_requested = True
+
+    render_frames(camera_image(), 1000 + 5000, pipeline, state)
+
+    assert not state.is_vanish_requested

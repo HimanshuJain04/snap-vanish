@@ -5,9 +5,10 @@ import numpy as np
 import pytest
 
 from snap_vanish.compositing import (
-    DEFAULT_BACKGROUND_BGR,
+    BUNDLED_BACKGROUND_PATH,
     composite,
     cover_resize,
+    default_background_path,
     load_background,
     refine_mask,
 )
@@ -47,10 +48,20 @@ def test_composite_half_mask_averages() -> None:
     np.testing.assert_allclose(result[0, 0], [100, 75, 150], atol=1)
 
 
-def test_load_background_none_is_solid_default() -> None:
-    background = load_background(None, WIDTH, HEIGHT)
+def test_default_background_is_bundled_clouds_without_local_file(tmp_path: Path) -> None:
+    assert default_background_path(tmp_path / "default.png") == BUNDLED_BACKGROUND_PATH
+    assert load_background(BUNDLED_BACKGROUND_PATH, 1280, 720).shape == (720, 1280, 3)
 
-    np.testing.assert_array_equal(background, solid(DEFAULT_BACKGROUND_BGR))
+
+def test_default_background_prefers_local_file(tmp_path: Path) -> None:
+    local = tmp_path / "default.png"
+    cv2.imwrite(str(local), solid(BACKGROUND_COLOR))
+
+    assert default_background_path(local) == local
+
+
+def test_load_background_none_loads_a_picture() -> None:
+    assert load_background(None, WIDTH, HEIGHT).shape == (HEIGHT, WIDTH, 3)
 
 
 def test_load_background_cover_crops_portrait_image(tmp_path: Path) -> None:
@@ -113,15 +124,29 @@ def test_refine_mask_makes_confident_areas_solid() -> None:
     mask[:, : WIDTH // 2] = 0.75
     mask[:, WIDTH // 2 :] = 0.25
 
-    refined = refine_mask(mask)
+    refined = refine_mask(mask, solid(FRAME_COLOR))
 
-    assert float(refined[HEIGHT // 2, 2]) == 1.0
-    assert float(refined[HEIGHT // 2, WIDTH - 3]) == 0.0
+    assert float(refined[HEIGHT // 2, 2]) == pytest.approx(1.0)
+    assert float(refined[HEIGHT // 2, WIDTH - 3]) == pytest.approx(0.0)
 
 
 def test_refine_mask_ramps_smoothly_between_limits() -> None:
-    middle = refine_mask(np.full((HEIGHT, WIDTH), 0.5, dtype=np.float32))
-    lower = refine_mask(np.full((HEIGHT, WIDTH), 0.4, dtype=np.float32))
+    frame = solid(FRAME_COLOR)
+    middle = refine_mask(np.full((HEIGHT, WIDTH), 0.5, dtype=np.float32), frame)
+    lower = refine_mask(np.full((HEIGHT, WIDTH), 0.4, dtype=np.float32), frame)
 
     assert float(middle[HEIGHT // 2, WIDTH // 2]) == pytest.approx(0.5)
     assert 0.0 < float(lower[HEIGHT // 2, WIDTH // 2]) < 0.5
+
+
+def test_refine_mask_moves_a_blurry_edge_onto_the_frame_edge() -> None:
+    frame = solid(BACKGROUND_COLOR)
+    frame[:, :30] = FRAME_COLOR
+    columns = np.arange(WIDTH, dtype=np.float32)
+    blurry = np.clip((46 - columns) / 32, 0.0, 1.0)
+    mask = np.tile(blurry, (HEIGHT, 1)).astype(np.float32)
+
+    refined = refine_mask(mask, frame)[HEIGHT // 2]
+
+    assert float(refined[27]) > 0.95
+    assert float(refined[33]) < 0.05
