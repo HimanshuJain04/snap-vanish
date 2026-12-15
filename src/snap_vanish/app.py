@@ -2,24 +2,17 @@ import argparse
 import contextlib
 import logging
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 import cv2
-import numpy as np
 
-from snap_vanish.camera import (
-    DEFAULT_HEIGHT,
-    DEFAULT_WIDTH,
-    REQUESTED_FPS,
-    Image,
-    open_camera,
-    read_frame,
-)
+from snap_vanish.camera import DEFAULT_HEIGHT, DEFAULT_WIDTH, Image, open_camera, read_frame
 from snap_vanish.compositing import composite, cover_resize, load_background, refine_mask
 from snap_vanish.errors import SetupError
-from snap_vanish.hands import Frame, HandTracker
-from snap_vanish.segment import PersonSegmenter
+from snap_vanish.hands import Frame, Hand, HandTracker
+from snap_vanish.segment import Mask, PersonSegmenter
 from snap_vanish.session import (
     DEFAULT_CAMERA_INDEX,
     EXIT_CAMERA_LOST,
@@ -29,6 +22,7 @@ from snap_vanish.session import (
     QUIT_KEYS,
     SessionClock,
     SnapCounter,
+    mirror,
     render_preview,
 )
 from snap_vanish.snap import SnapDetector
@@ -39,14 +33,31 @@ logger = logging.getLogger(__name__)
 WINDOW_TITLE = "snap-vanish"
 HELP_TEXT = "d hides this, q quits"
 OVERLAY_KEY = ord("d")
+EXIT_VIRTUAL_CAMERA_LOST = 4
+
+
+class HandSource(Protocol):
+    def track(self, frame_bgr: Image, timestamp_ms: int) -> list[Hand]: ...
+
+
+class MaskSource(Protocol):
+    def mask(self, frame_bgr: Image, timestamp_ms: int) -> Mask: ...
 
 
 @dataclass
 class Pipeline:
-    tracker: HandTracker
-    segmenter: PersonSegmenter
+    tracker: HandSource
+    segmenter: MaskSource
     background: Image
     virtual_camera: VirtualCamera | None
+
+
+@dataclass
+class LiveState:
+    detector: SnapDetector = field(default_factory=SnapDetector)
+    clock: SessionClock = field(default_factory=SessionClock)
+    snaps: SnapCounter = field(default_factory=SnapCounter)
+    is_overlay_visible: bool = True
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -67,51 +78,69 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def render_output(image: Image, timestamp_ms: int, pipeline: Pipeline) -> Image:
+def render_frames(
+    image: Image, timestamp_ms: int, pipeline: Pipeline, state: LiveState
+) -> tuple[Image, Image]:
+    """(virtual camera frame: unmirrored, no overlay; preview frame: mirrored, overlay if on)."""
+    frame = Frame(timestamp_ms=timestamp_ms, hands=pipeline.tracker.track(image, timestamp_ms))
+    if state.detector.update(frame):
+        state.snaps.record(timestamp_ms)
     mask = refine_mask(pipeline.segmenter.mask(image, timestamp_ms))
-    return composite(image, mask, pipeline.background)
+    output = composite(image, mask, pipeline.background)
+    if not state.is_overlay_visible:
+        return output, mirror(output)
+    preview = render_preview(
+        output.copy(), frame, state.detector, state.clock, state.snaps, HELP_TEXT
+    )
+    return output, preview
+
+
+def send_to_virtual_camera(pipeline: Pipeline, output: Image) -> int | None:
+    """None when sent (or no virtual camera); EXIT_VIRTUAL_CAMERA_LOST when OBS refuses it."""
+    if pipeline.virtual_camera is None:
+        return None
+    try:
+        pipeline.virtual_camera.send(output)
+    except RuntimeError as error:
+        logger.error(
+            "OBS Virtual Camera stopped taking frames: %s. Quit OBS if it is running and start "
+            "snap-vanish again.",
+            error,
+        )
+        return EXIT_VIRTUAL_CAMERA_LOST
+    return None
 
 
 def run_loop(capture: cv2.VideoCapture, pipeline: Pipeline) -> int:
-    detector = SnapDetector()
-    clock = SessionClock()
-    snaps = SnapCounter()
-    is_overlay_visible = True
+    state = LiveState()
     while True:
         captured = read_frame(capture)
         if captured is None:
-            logger.error("camera stopped returning frames")
+            logger.error(
+                "camera stopped returning frames, so the virtual camera feed stopped too. "
+                "Check the cable and whether another app took the camera."
+            )
             return EXIT_CAMERA_LOST
         image = cover_resize(captured, DEFAULT_WIDTH, DEFAULT_HEIGHT)
-        timestamp_ms = clock.tick()
-        frame = Frame(timestamp_ms=timestamp_ms, hands=pipeline.tracker.track(image, timestamp_ms))
-        if detector.update(frame):
-            snaps.record(timestamp_ms)
-
-        output = render_output(image, timestamp_ms, pipeline)
-        if pipeline.virtual_camera:
-            pipeline.virtual_camera.send(output)
-
-        preview = (
-            render_preview(output.copy(), frame, detector, clock, snaps, HELP_TEXT)
-            if is_overlay_visible
-            else np.asarray(cv2.flip(output, 1), dtype=np.uint8)
-        )
+        output, preview = render_frames(image, state.clock.tick(), pipeline, state)
+        exit_code = send_to_virtual_camera(pipeline, output)
+        if exit_code is not None:
+            return exit_code
         cv2.imshow(WINDOW_TITLE, preview)
 
         key = cv2.waitKey(1) & KEY_MASK
         if key in QUIT_KEYS:
             return EXIT_OK
         if key == OVERLAY_KEY:
-            is_overlay_visible = not is_overlay_visible
+            state.is_overlay_visible = not state.is_overlay_visible
 
 
 def open_output(
-    stack: contextlib.ExitStack[bool | None], arguments: argparse.Namespace, fps: float
+    stack: contextlib.ExitStack[bool | None], arguments: argparse.Namespace
 ) -> VirtualCamera | None:
     if not arguments.is_virtual_camera_enabled:
         return None
-    virtual_camera = open_virtual_camera(DEFAULT_WIDTH, DEFAULT_HEIGHT, fps)
+    virtual_camera = open_virtual_camera(DEFAULT_WIDTH, DEFAULT_HEIGHT)
     stack.callback(virtual_camera.close)
     return virtual_camera
 
@@ -124,13 +153,11 @@ def run(arguments: argparse.Namespace) -> int:
         capture = open_camera(arguments.camera)
         stack.callback(capture.release)
         stack.callback(cv2.destroyAllWindows)
-        granted_fps = capture.get(cv2.CAP_PROP_FPS)
-        output_fps = granted_fps if granted_fps > 0 else REQUESTED_FPS
         pipeline = Pipeline(
             tracker=tracker,
             segmenter=segmenter,
             background=background,
-            virtual_camera=open_output(stack, arguments, output_fps),
+            virtual_camera=open_output(stack, arguments),
         )
         return run_loop(capture, pipeline)
 
@@ -143,6 +170,9 @@ def main(argv: list[str] | None = None) -> int:
     except SetupError as error:
         logger.error("%s", error)
         return EXIT_SETUP_FAILED
+    except KeyboardInterrupt:
+        logger.info("stopped")
+        return EXIT_OK
 
 
 if __name__ == "__main__":

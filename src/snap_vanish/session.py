@@ -59,6 +59,10 @@ class SnapCounter:
         return self.last_snap_ms is not None and timestamp_ms - self.last_snap_ms < SNAP_FLASH_MS
 
 
+def mirror(image: Image) -> Image:
+    return np.asarray(cv2.flip(image, 1), dtype=np.uint8)
+
+
 def render_preview(
     image: Image,
     frame: Frame,
@@ -69,7 +73,7 @@ def render_preview(
 ) -> Image:
     """Draws landmarks on `image` in place, then returns a mirrored copy with status text."""
     draw_hands(image, frame.hands)
-    preview = np.asarray(cv2.flip(image, 1), dtype=np.uint8)
+    preview = mirror(image)
     hand_lines = [
         f"{hand.side}: {phase}  gap {measure(hand).gap:.2f}"
         for hand, phase in zip(frame.hands, detector.phase_by_hand, strict=True)

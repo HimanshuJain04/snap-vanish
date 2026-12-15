@@ -21,7 +21,8 @@ def cover_resize(image: Image, width: int, height: int) -> Image:
     scale = max(width / source_width, height / source_height)
     scaled_width = max(width, round(source_width * scale))
     scaled_height = max(height, round(source_height * scale))
-    scaled = cv2.resize(image, (scaled_width, scaled_height), interpolation=cv2.INTER_AREA)
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+    scaled = cv2.resize(image, (scaled_width, scaled_height), interpolation=interpolation)
     left = (scaled_width - width) // 2
     top = (scaled_height - height) // 2
     return np.ascontiguousarray(scaled[top : top + height, left : left + width], dtype=np.uint8)
@@ -31,9 +32,11 @@ def load_background(path: Path | None, width: int, height: int) -> Image:
     """`path` cover-resized to width x height, solid gray for None; SetupError if unreadable."""
     if path is None:
         return np.full((height, width, 3), DEFAULT_BACKGROUND_BGR, dtype=np.uint8)
+    if not path.is_file():
+        raise SetupError(f"no file at {path}")
     picture = cv2.imread(str(path), cv2.IMREAD_COLOR)
     if picture is None:
-        raise SetupError(f"could not read background picture {path}")
+        raise SetupError(f"could not decode {path}; use a JPEG or PNG picture (HEIC does not work)")
     return cover_resize(np.asarray(picture, dtype=np.uint8), width, height)
 
 

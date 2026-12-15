@@ -67,12 +67,17 @@ def test_load_background_cover_crops_portrait_image(tmp_path: Path) -> None:
     assert tuple(background[100, 640]) == (255, 0, 0)
 
 
-def test_load_background_unreadable_file_names_the_path(tmp_path: Path) -> None:
-    path = tmp_path / "not-an-image.png"
+def test_load_background_undecodable_file_suggests_jpeg_or_png(tmp_path: Path) -> None:
+    path = tmp_path / "photo.heic"
     path.write_text("hello", encoding="utf-8")
 
-    with pytest.raises(SetupError, match="not-an-image.png"):
+    with pytest.raises(SetupError, match=r"photo\.heic.*JPEG or PNG"):
         load_background(path, WIDTH, HEIGHT)
+
+
+def test_load_background_missing_file_says_so(tmp_path: Path) -> None:
+    with pytest.raises(SetupError, match="no file at"):
+        load_background(tmp_path / "missing.png", WIDTH, HEIGHT)
 
 
 def test_cover_resize_leaves_matching_size_untouched() -> None:
@@ -83,8 +88,24 @@ def test_cover_resize_leaves_matching_size_untouched() -> None:
 
 def test_cover_resize_crops_4_by_3_camera_to_16_by_9() -> None:
     frame = solid(FRAME_COLOR, height=480, width=640)
+    frame[:30] = BACKGROUND_COLOR
+    frame[-30:] = BACKGROUND_COLOR
 
-    assert cover_resize(frame, 1280, 720).shape == (720, 1280, 3)
+    resized = cover_resize(frame, 1280, 720)
+
+    assert resized.shape == (720, 1280, 3)
+    assert tuple(resized[0, 640]) == FRAME_COLOR
+    assert tuple(resized[-1, 640]) == FRAME_COLOR
+
+
+def test_cover_resize_upscale_blends_edges() -> None:
+    frame = solid(FRAME_COLOR, height=360, width=640)
+    frame[:, 320:] = BACKGROUND_COLOR
+
+    resized = cover_resize(frame, 1280, 720)
+
+    edge_row = resized[360, 636:644].astype(int)
+    assert len({tuple(pixel) for pixel in edge_row}) > 2
 
 
 def test_refine_mask_makes_confident_areas_solid() -> None:
@@ -96,3 +117,11 @@ def test_refine_mask_makes_confident_areas_solid() -> None:
 
     assert float(refined[HEIGHT // 2, 2]) == 1.0
     assert float(refined[HEIGHT // 2, WIDTH - 3]) == 0.0
+
+
+def test_refine_mask_ramps_smoothly_between_limits() -> None:
+    middle = refine_mask(np.full((HEIGHT, WIDTH), 0.5, dtype=np.float32))
+    lower = refine_mask(np.full((HEIGHT, WIDTH), 0.4, dtype=np.float32))
+
+    assert float(middle[HEIGHT // 2, WIDTH // 2]) == pytest.approx(0.5)
+    assert 0.0 < float(lower[HEIGHT // 2, WIDTH // 2]) < 0.5
