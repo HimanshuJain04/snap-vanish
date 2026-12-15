@@ -91,6 +91,20 @@ def test_hand_lost_during_cooldown_does_not_count_twice() -> None:
     assert len(count_snaps(frames)) == 1
 
 
+@pytest.mark.parametrize("fps", [60, 30])
+def test_other_hand_cannot_finish_a_snap_after_real_hand_vanishes(fps: int) -> None:
+    holding = play(fps, [(0, OPEN), (300, SNAP_CONTACT), (1000, SNAP_CONTACT)])
+    newcomer = make_hand(SNAP_FOLLOW_THROUGH, LEFT_ORIGIN, side="Right")
+    frames = [
+        Frame(timestamp_ms=frame.timestamp_ms, hands=[] if frame.timestamp_ms < 720 else [newcomer])
+        if frame.timestamp_ms >= SNAP_RELEASE_MS
+        else frame
+        for frame in holding
+    ]
+
+    assert count_snaps(frames) == []
+
+
 def test_two_hands_one_snaps() -> None:
     still_left_hand = make_hand(OPEN, LEFT_ORIGIN, side="Left")
 

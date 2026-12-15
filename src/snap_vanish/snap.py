@@ -27,7 +27,7 @@ class SnapThresholds:
     release_window_ms: int = 250
     max_missing_ms: int = 150
     max_wrist_jump: float = 1.0
-    max_wrist_speed: float = 20.0
+    max_wrist_speed: float = 10.0
     cooldown_ms: int = 500
 
 

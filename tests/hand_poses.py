@@ -3,7 +3,7 @@ from collections.abc import Callable
 import numpy as np
 
 from snap_vanish.hands import Frame, Hand
-from snap_vanish.snap import MIDDLE_TIP, THUMB_TIP
+from snap_vanish.snap import MIDDLE_TIP, MILLISECONDS_PER_SECOND, THUMB_TIP
 
 INDEX_TIP = 8
 SNAP_CONTACT_MS = 400
@@ -197,7 +197,9 @@ def drifting(frames: list[Frame], pixels_per_second: float) -> list[Frame]:
                 Hand(
                     side=hand.side,
                     points=hand.points
-                    + np.array([pixels_per_second * frame.timestamp_ms / 1000, 0.0]),
+                    + np.array(
+                        [pixels_per_second * frame.timestamp_ms / MILLISECONDS_PER_SECOND, 0.0]
+                    ),
                 )
                 for hand in frame.hands
             ],
