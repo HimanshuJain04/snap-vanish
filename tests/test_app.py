@@ -5,11 +5,11 @@ import pytest
 from hand_poses import OPEN, make_hand
 
 from snap_vanish import app
-from snap_vanish.app import EXIT_VIRTUAL_CAMERA_LOST, LiveState, Pipeline, render_frames
+from snap_vanish.app import LiveState, Pipeline, render_frames
 from snap_vanish.camera import Image
 from snap_vanish.hands import Hand
 from snap_vanish.segment import Mask
-from snap_vanish.session import EXIT_SETUP_FAILED, mirror
+from snap_vanish.session import EXIT_SETUP_FAILED, EXIT_VIRTUAL_CAMERA_LOST, mirror
 
 WIDTH = 1280
 HEIGHT = 720
@@ -98,6 +98,28 @@ def test_missing_obs_exits_as_setup_failure(monkeypatch: pytest.MonkeyPatch) -> 
     assert app.main(["--background", str(Path("unused.png"))]) == EXIT_SETUP_FAILED
 
 
+def test_virtual_camera_that_fails_to_close_still_exits_with_its_own_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class VanishedVirtualCamera:
+        device = "OBS Virtual Camera"
+
+        def send(self, frame: Image) -> None:
+            raise RuntimeError("extension went away")
+
+        def close(self) -> None:
+            raise RuntimeError("extension went away")
+
+    monkeypatch.setattr(app, "load_background", lambda *args: np.zeros((1, 1, 3), np.uint8))
+    monkeypatch.setattr(app, "HandTracker", lambda: _NullContext())
+    monkeypatch.setattr(app, "PersonSegmenter", lambda: _NullContext())
+    monkeypatch.setattr(app, "open_camera", lambda index: _FakeCapture())
+    monkeypatch.setattr(app, "open_virtual_camera", lambda *args: VanishedVirtualCamera())
+    monkeypatch.setattr(app, "render_frames", lambda image, *args: (image, image))
+
+    assert app.main([]) == EXIT_VIRTUAL_CAMERA_LOST
+
+
 class _NullContext:
     def __enter__(self) -> "_NullContext":
         return self
@@ -107,5 +129,8 @@ class _NullContext:
 
 
 class _FakeCapture:
+    def read(self) -> tuple[bool, Image]:
+        return True, camera_image()
+
     def release(self) -> None:
         pass

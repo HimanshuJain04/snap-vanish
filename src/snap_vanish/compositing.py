@@ -36,7 +36,9 @@ def load_background(path: Path | None, width: int, height: int) -> Image:
         raise SetupError(f"no file at {path}")
     picture = cv2.imread(str(path), cv2.IMREAD_COLOR)
     if picture is None:
-        raise SetupError(f"could not decode {path}; use a JPEG or PNG picture (HEIC does not work)")
+        raise SetupError(
+            f"could not read or decode {path}; use a JPEG or PNG picture (HEIC does not work)"
+        )
     return cover_resize(np.asarray(picture, dtype=np.uint8), width, height)
 
 

@@ -18,6 +18,7 @@ from snap_vanish.session import (
     EXIT_CAMERA_LOST,
     EXIT_OK,
     EXIT_SETUP_FAILED,
+    EXIT_VIRTUAL_CAMERA_LOST,
     KEY_MASK,
     QUIT_KEYS,
     SessionClock,
@@ -33,7 +34,6 @@ logger = logging.getLogger(__name__)
 WINDOW_TITLE = "snap-vanish"
 HELP_TEXT = "d hides this, q quits"
 OVERLAY_KEY = ord("d")
-EXIT_VIRTUAL_CAMERA_LOST = 4
 
 
 class HandSource(Protocol):
@@ -135,13 +135,20 @@ def run_loop(capture: cv2.VideoCapture, pipeline: Pipeline) -> int:
             state.is_overlay_visible = not state.is_overlay_visible
 
 
+def close_virtual_camera(virtual_camera: VirtualCamera) -> None:
+    try:
+        virtual_camera.close()
+    except RuntimeError as error:
+        logger.warning("could not close OBS Virtual Camera cleanly: %s", error)
+
+
 def open_output(
     stack: contextlib.ExitStack[bool | None], arguments: argparse.Namespace
 ) -> VirtualCamera | None:
     if not arguments.is_virtual_camera_enabled:
         return None
     virtual_camera = open_virtual_camera(DEFAULT_WIDTH, DEFAULT_HEIGHT)
-    stack.callback(virtual_camera.close)
+    stack.callback(close_virtual_camera, virtual_camera)
     return virtual_camera
 
 
