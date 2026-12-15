@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from types import TracebackType
@@ -53,6 +54,10 @@ def decode_header(line: str) -> RecordingHeader:
             raise ValueError(f"{name} has the wrong type: {value!r}")
     if raw["expected_snaps"] < 0:
         raise ValueError("expected_snaps must be 0 or more")
+    if raw["width"] <= 0 or raw["height"] <= 0:
+        raise ValueError("width and height must be positive")
+    if not math.isfinite(raw["fps"]) or raw["fps"] <= 0:
+        raise ValueError("fps must be a positive number")
     return RecordingHeader(**{**raw, "fps": float(raw["fps"])})
 
 
@@ -90,15 +95,18 @@ class RecordingWriter:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        try:
-            self._file.close()
-            if exc_type is None and self._is_complete:
-                self._path.hardlink_to(self._partial)
-                logger.info("saved recording %s", self._path)
-            else:
-                logger.warning("discarded incomplete recording %s", self._path)
-        finally:
-            self._partial.unlink(missing_ok=True)
+        self._file.close()
+        if exc_type is not None or not self._is_complete:
+            self._partial.unlink()
+            logger.warning("discarded incomplete recording %s", self._path)
+            return
+        if self._path.exists():
+            logger.error(
+                "%s appeared during the session; recording kept at %s", self._path, self._partial
+            )
+            raise FileExistsError(f"{self._path} already exists")
+        self._partial.rename(self._path)
+        logger.info("saved recording %s", self._path)
 
     def write(self, frame: Frame) -> None:
         self._file.write(encode_frame(frame) + "\n")

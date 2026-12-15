@@ -1,5 +1,6 @@
 import logging
 import time
+from typing import Any, Protocol
 
 import cv2
 import numpy as np
@@ -14,6 +15,11 @@ DEFAULT_HEIGHT = 720
 REQUESTED_FPS = 60
 
 Image = NDArray[np.uint8]
+
+
+class FrameSource(Protocol):
+    def read(self) -> tuple[bool, Any]: ...
+
 
 CAMERA_PERMISSION_HINT = (
     "Check that no other app holds the camera and that your terminal has camera access in "
@@ -57,13 +63,12 @@ def open_camera(
     return capture
 
 
-def read_frame(capture: cv2.VideoCapture) -> Image | None:
+def read_frame(capture: FrameSource) -> Image | None:
     """Next BGR frame, or None after MAX_CONSECUTIVE_READ_FAILURES failed reads in a row."""
-    for failures in range(MAX_CONSECUTIVE_READ_FAILURES):
+    for attempt in range(MAX_CONSECUTIVE_READ_FAILURES):
+        if attempt:
+            time.sleep(READ_RETRY_DELAY_SECONDS)
         is_read_ok, frame = capture.read()
         if is_read_ok:
-            if failures:
-                logger.warning("camera recovered after %d failed reads", failures)
             return np.asarray(frame, dtype=np.uint8)
-        time.sleep(READ_RETRY_DELAY_SECONDS)
     return None

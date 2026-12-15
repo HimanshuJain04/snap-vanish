@@ -120,8 +120,15 @@ def test_non_utf8_file_is_a_format_error(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "bad_field",
-    [{"expected_snaps": "10"}, {"expected_snaps": -1}, {"width": True}, {"fps": "60"}],
-    ids=["count-as-text", "negative-count", "bool-width", "fps-as-text"],
+    [
+        {"expected_snaps": "10"},
+        {"expected_snaps": -1},
+        {"width": True},
+        {"fps": "60"},
+        {"width": 0},
+        {"fps": float("nan")},
+    ],
+    ids=["count-as-text", "negative-count", "bool-width", "fps-as-text", "zero-width", "nan-fps"],
 )
 def test_header_with_wrong_field_types_is_rejected(
     tmp_path: Path, bad_field: dict[str, object]
@@ -141,3 +148,4 @@ def test_file_created_during_session_is_not_overwritten(tmp_path: Path) -> None:
         path.write_text("someone else's file", encoding="utf-8")
 
     assert path.read_text(encoding="utf-8") == "someone else's file"
+    assert (tmp_path / "session.jsonl.part").exists()
