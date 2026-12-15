@@ -75,6 +75,12 @@ zoom = "pictures/beach.png"
         ("[profiles]\nmeet = 3", "meet"),
         ("camera = 1", "camera"),
         ("gone_seconds = ", "config.toml"),
+        ("gone_seconds = 0.01", "gone_seconds"),
+        ("gone_seconds = 99999999999999999999999999999999999", "gone_seconds"),
+        ("dissolve_seconds = nan", "dissolve_seconds"),
+        ("dissolve_seconds = inf", "dissolve_seconds"),
+        ("[camera]\nwidth = 19200", "width"),
+        ("[camera]\nindex = 1000", "index"),
     ],
 )
 def test_bad_config_names_the_problem(tmp_path: Path, text: str, message: str) -> None:
@@ -120,3 +126,10 @@ def test_committed_example_config_is_valid() -> None:
 
     assert settings.timings == EffectTimings()
     assert set(settings.backgrounds) == set(PROFILE_NAMES)
+
+
+def test_unreadable_last_profile_is_ignored(tmp_path: Path) -> None:
+    last_profile = tmp_path / "last_profile"
+    last_profile.write_bytes(b"\xff\xfe")
+
+    assert choose_profile(None, Settings(active_profile="zoom"), last_profile) == "zoom"

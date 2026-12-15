@@ -69,7 +69,7 @@ Copy `config.example.toml` to `config.toml` (git-ignored) and edit it. Every set
 - `[profiles]` gives each meeting app (`meet`, `teams`, `discord`, `zoom`) its own background picture. A relative path is relative to the config file. A profile without a picture uses the default background.
 - `active_profile` is the profile to start with.
 
-Pick a profile with `--profile zoom`, or press `1` to `4` in the preview window (meet, teams, discord, zoom). snap-vanish starts with the last profile you used, saved in `last_profile`. `--background` and `--camera` override the config for one run. A mistake in `config.toml` stops snap-vanish with a message naming the setting.
+Pick a profile with `--profile zoom`, or press `1` to `4` in the preview window (meet, teams, discord, zoom). snap-vanish starts with the last profile you used, saved in `last_profile`. `--background` and `--camera` override the config for one run. A mistake in `config.toml` stops snap-vanish with a message naming the setting. A profile picture that is missing or unreadable only logs a warning, and that profile uses the default background.
 
 ## Development
 

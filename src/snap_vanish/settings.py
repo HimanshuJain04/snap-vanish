@@ -1,5 +1,4 @@
 import logging
-import math
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -22,6 +21,11 @@ TOP_LEVEL_KEYS = frozenset(
 )
 CAMERA_KEYS = frozenset({"index", "width", "height"})
 MILLISECONDS_PER_SECOND = 1000
+MINIMUM_SECONDS = 0.1
+MAXIMUM_SECONDS = 600
+MAXIMUM_CAMERA_INDEX = 99
+MAXIMUM_WIDTH = 3840
+MAXIMUM_HEIGHT = 2160
 
 
 @dataclass(frozen=True)
@@ -57,9 +61,11 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
             ),
             gone_ms=read_milliseconds(path, document, "gone_seconds", defaults.timings.gone_ms),
         ),
-        camera_index=read_integer(path, camera, "camera.index", defaults.camera_index, minimum=0),
-        width=read_integer(path, camera, "camera.width", defaults.width, minimum=1),
-        height=read_integer(path, camera, "camera.height", defaults.height, minimum=1),
+        camera_index=read_integer(
+            path, camera, "camera.index", defaults.camera_index, 0, MAXIMUM_CAMERA_INDEX
+        ),
+        width=read_integer(path, camera, "camera.width", defaults.width, 1, MAXIMUM_WIDTH),
+        height=read_integer(path, camera, "camera.height", defaults.height, 1, MAXIMUM_HEIGHT),
         backgrounds={
             name: read_picture_path(path, name, value) for name, value in profiles.items()
         },
@@ -88,20 +94,26 @@ def read_milliseconds(path: Path, document: Mapping[str, Any], key: str, default
         return default_ms
     seconds = document[key]
     is_number = isinstance(seconds, int | float) and not isinstance(seconds, bool)
-    if not is_number or not math.isfinite(seconds) or seconds <= 0:
-        raise SetupError(f"{path}: {key} must be a positive number of seconds, got {seconds!r}")
+    if not is_number or not MINIMUM_SECONDS <= seconds <= MAXIMUM_SECONDS:
+        raise SetupError(
+            f"{path}: {key} must be a number of seconds from {MINIMUM_SECONDS} to "
+            f"{MAXIMUM_SECONDS}, got {seconds!r}"
+        )
     return round(float(seconds) * MILLISECONDS_PER_SECOND)
 
 
 def read_integer(
-    path: Path, table: Mapping[str, Any], dotted_key: str, default: int, minimum: int
+    path: Path, table: Mapping[str, Any], dotted_key: str, default: int, minimum: int, maximum: int
 ) -> int:
     key = dotted_key.rsplit(".", 1)[-1]
     if key not in table:
         return default
     value = table[key]
-    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
-        raise SetupError(f"{path}: {dotted_key} must be a whole number >= {minimum}, got {value!r}")
+    if not isinstance(value, int) or isinstance(value, bool) or not minimum <= value <= maximum:
+        raise SetupError(
+            f"{path}: {dotted_key} must be a whole number from {minimum} to {maximum}, "
+            f"got {value!r}"
+        )
     return value
 
 
@@ -129,9 +141,10 @@ def choose_profile(
 
 
 def read_last_profile(path: Path) -> str | None:
-    if not path.is_file():
+    try:
+        name = path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
         return None
-    name = path.read_text(encoding="utf-8").strip()
     return name if name in PROFILE_NAMES else None
 
 

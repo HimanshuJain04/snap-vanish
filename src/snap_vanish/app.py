@@ -161,14 +161,22 @@ def send_to_virtual_camera(pipeline: Pipeline, output: Image) -> int | None:
     return None
 
 
-def switch_profile(name: str, pipeline: Pipeline, state: LiveState, settings: Settings) -> None:
-    """Load `name`'s background and remember it; keep the current one if it can't be loaded."""
+def load_profile_background(name: str, settings: Settings) -> Image:
+    """`name`'s picture, or the default background with a warning if that picture is unusable."""
     try:
-        picture = settings.backgrounds.get(name)
-        pipeline.background = load_background(picture, settings.width, settings.height)
+        return load_background(settings.backgrounds.get(name), settings.width, settings.height)
     except SetupError as error:
-        logger.error("profile %s: %s; keeping the %s background", name, error, state.profile)
-        return
+        logger.warning(
+            "profile %s: %s. Fix profiles.%s in config.toml; using the default background.",
+            name,
+            error,
+            name,
+        )
+        return load_background(None, settings.width, settings.height)
+
+
+def switch_profile(name: str, pipeline: Pipeline, state: LiveState, settings: Settings) -> None:
+    pipeline.background = load_profile_background(name, settings)
     state.profile = name
     save_last_profile(LAST_PROFILE_PATH, name)
     logger.info("profile %s", name)
@@ -224,8 +232,11 @@ def open_output(
 def run(arguments: argparse.Namespace) -> int:
     settings = load_settings()
     profile = choose_profile(arguments.profile, settings, LAST_PROFILE_PATH)
-    picture = arguments.background or settings.backgrounds.get(profile)
-    background = load_background(picture, settings.width, settings.height)
+    background = (
+        load_background(arguments.background, settings.width, settings.height)
+        if arguments.background
+        else load_profile_background(profile, settings)
+    )
     save_last_profile(LAST_PROFILE_PATH, profile)
     logger.info("profile %s", profile)
     camera_index = settings.camera_index if arguments.camera is None else arguments.camera
