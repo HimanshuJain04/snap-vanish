@@ -159,14 +159,12 @@ class SnapDetector:
             state.phase = Phase.RELEASED
             state.release_start_ms = timestamp_ms
 
-        if timestamp_ms - state.release_start_ms > limits.release_window_ms:
-            state.phase = Phase.IDLE
-            if is_touching:
-                state.start_contact(timestamp_ms, hand.palm_distance)
-            return False
-
         if is_touching:
             state.start_contact(timestamp_ms, hand.palm_distance)
+            return False
+
+        if timestamp_ms - state.release_start_ms > limits.release_window_ms:
+            state.phase = Phase.IDLE
             return False
 
         if not self._is_flick(state, hand, timestamp_ms):
