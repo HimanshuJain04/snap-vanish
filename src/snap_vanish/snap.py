@@ -27,6 +27,7 @@ class SnapThresholds:
     release_window_ms: int = 250
     max_missing_ms: int = 150
     max_wrist_jump: float = 1.0
+    max_wrist_speed: float = 20.0
     cooldown_ms: int = 500
 
 
@@ -67,7 +68,6 @@ class HandState:
     last_contact_ms: int = 0
     palm_distance_at_contact: float = 0.0
     release_start_ms: int = 0
-    cooldown_until_ms: int = 0
 
     def start_contact(self, timestamp_ms: int, palm_distance: float) -> None:
         self.phase = Phase.TOUCHING
@@ -84,8 +84,9 @@ class SnapDetector:
     """Frames in timestamp order; `update` is True on a snap. Tracks hands by wrist, not label."""
 
     thresholds: SnapThresholds = field(default_factory=SnapThresholds)
-    tracks: list[HandState] = field(default_factory=list)
-    phase_by_hand: list[str] = field(default_factory=list)
+    tracks: list[HandState] = field(default_factory=list, init=False)
+    phase_by_hand: list[str] = field(default_factory=list, init=False)
+    cooldown_until_ms: int = field(default=0, init=False)
 
     def update(self, frame: Frame) -> bool:
         self.tracks = [
@@ -100,24 +101,22 @@ class SnapDetector:
             track.last_seen_ms = frame.timestamp_ms
             if self._step(track, measure(hand), frame.timestamp_ms):
                 is_snap = True
+        if is_snap:
+            self.cooldown_until_ms = frame.timestamp_ms + self.thresholds.cooldown_ms
         self.phase_by_hand = [track.phase.value for track in matched_tracks]
         return is_snap
 
     def _match_tracks(self, frame: Frame) -> list[HandState]:
         candidates = sorted(
-            (
-                float(np.linalg.norm(hand.points[WRIST] - track.wrist)) / hand_size(hand),
-                hand_index,
-                track_index,
-            )
+            (wrist_jump, hand_index, track_index)
             for hand_index, hand in enumerate(frame.hands)
             for track_index, track in enumerate(self.tracks)
+            if (wrist_jump := self._wrist_jump(hand, track))
+            <= self._allowed_wrist_jump(track, frame.timestamp_ms)
         )
         matched: dict[int, HandState] = {}
         used_track_indexes: set[int] = set()
-        for wrist_jump, hand_index, track_index in candidates:
-            if wrist_jump > self.thresholds.max_wrist_jump:
-                break
+        for _, hand_index, track_index in candidates:
             if hand_index in matched or track_index in used_track_indexes:
                 continue
             matched[hand_index] = self.tracks[track_index]
@@ -129,11 +128,19 @@ class SnapDetector:
                 matched[hand_index] = new_track
         return [matched[hand_index] for hand_index in range(len(frame.hands))]
 
+    @staticmethod
+    def _wrist_jump(hand: Hand, track: HandState) -> float:
+        return float(np.linalg.norm(hand.points[WRIST] - track.wrist)) / hand_size(hand)
+
+    def _allowed_wrist_jump(self, track: HandState, timestamp_ms: int) -> float:
+        seconds_missing = (timestamp_ms - track.last_seen_ms) / MILLISECONDS_PER_SECOND
+        return self.thresholds.max_wrist_jump + self.thresholds.max_wrist_speed * seconds_missing
+
     def _step(self, state: HandState, hand: HandMeasure, timestamp_ms: int) -> bool:
         limits = self.thresholds
         is_touching = hand.gap < limits.contact_gap
 
-        if timestamp_ms < state.cooldown_until_ms:
+        if timestamp_ms < self.cooldown_until_ms:
             state.phase = Phase.IDLE
             return False
 
@@ -166,7 +173,6 @@ class SnapDetector:
             return False
 
         state.phase = Phase.IDLE
-        state.cooldown_until_ms = timestamp_ms + limits.cooldown_ms
         return True
 
     def _is_flick(self, state: HandState, hand: HandMeasure, timestamp_ms: int) -> bool:

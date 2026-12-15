@@ -187,3 +187,20 @@ def with_extra_hand(frames: list[Frame], hand: Hand, from_ms: int = 0) -> list[F
         else frame
         for frame in frames
     ]
+
+
+def drifting(frames: list[Frame], pixels_per_second: float) -> list[Frame]:
+    return [
+        Frame(
+            timestamp_ms=frame.timestamp_ms,
+            hands=[
+                Hand(
+                    side=hand.side,
+                    points=hand.points
+                    + np.array([pixels_per_second * frame.timestamp_ms / 1000, 0.0]),
+                )
+                for hand in frame.hands
+            ],
+        )
+        for frame in frames
+    ]

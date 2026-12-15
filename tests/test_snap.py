@@ -10,6 +10,7 @@ from hand_poses import (
     SNAP_RELEASE_MS,
     Pose,
     brief_touch,
+    drifting,
     drop_frames,
     face_scratch,
     make_hand,
@@ -59,6 +60,35 @@ def test_hand_lost_for_200ms_resets(fps: int, lost_frames: int) -> None:
     frames = drop_frames(snap(fps), start_ms=SNAP_RELEASE_MS - 20, count=lost_frames)
 
     assert count_snaps(frames) == []
+
+
+@pytest.mark.parametrize("fps", [60, 30])
+def test_snap_detected_while_hand_moves_and_tracking_drops(fps: int) -> None:
+    moving_snap = drifting(snap(fps), pixels_per_second=900)
+    frames = drop_frames(moving_snap, start_ms=SNAP_RELEASE_MS - 20, count=round(fps / 10))
+
+    assert len(count_snaps(frames)) == 1
+
+
+def test_hand_lost_during_cooldown_does_not_count_twice() -> None:
+    frames = play(
+        60,
+        [
+            (0, OPEN),
+            (300, OPEN),
+            (400, SNAP_CONTACT),
+            (600, SNAP_CONTACT),
+            (650, SNAP_FOLLOW_THROUGH),
+            (850, SNAP_FOLLOW_THROUGH),
+            (900, SNAP_CONTACT),
+            (980, SNAP_CONTACT),
+            (1030, SNAP_FOLLOW_THROUGH),
+            (1300, SNAP_FOLLOW_THROUGH),
+        ],
+    )
+    frames = drop_frames(frames, start_ms=670, count=11)
+
+    assert len(count_snaps(frames)) == 1
 
 
 def test_two_hands_one_snaps() -> None:
