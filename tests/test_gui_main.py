@@ -20,6 +20,7 @@ from snap_vanish.gui.main import (
 from snap_vanish.gui.preferences import Preferences
 from snap_vanish.link_state import LinkState
 from snap_vanish.settings import Settings
+from snap_vanish.setup_checks import CheckResult
 
 
 def test_bad_config_opens_with_defaults_and_warning(tmp_path: Path) -> None:
@@ -41,6 +42,10 @@ def test_good_config_has_no_warning(tmp_path: Path) -> None:
 
     assert settings.timings.gone_ms == 4000
     assert warning == ""
+
+
+STUDIO_PAGE = 0
+SETUP_PAGE = 3
 
 
 def make_preferences(library: Path) -> Preferences:
@@ -120,3 +125,30 @@ def test_stopped_engine_is_reported_once_and_disables_sending_controls(
 
     assert message == ""
     assert is_switch_enabled is False
+
+
+@pytest.mark.parametrize(
+    ("obs_state", "expected_page"),
+    [(LinkState.MISSING, SETUP_PAGE), (LinkState.OK, STUDIO_PAGE)],
+)
+def test_window_opens_setup_only_when_setup_is_incomplete(
+    qt_application: QGuiApplication, tmp_path: Path, obs_state: LinkState, expected_page: int
+) -> None:
+    engine = QQmlApplicationEngine()
+    bridge = Bridge(RecordingCommands())
+    preferences = make_preferences(tmp_path)
+    assert create_window(engine, bridge, preferences)
+    root = engine.rootObjects()[0]
+
+    bridge.set_checks(
+        {
+            "camera": CheckResult(LinkState.OK, "Camera access is allowed"),
+            "obs": CheckResult(obs_state, "OBS"),
+            "extension": CheckResult(LinkState.OK, "on"),
+        }
+    )
+    qt_application.processEvents()
+    page = root.property("currentPage")
+    close_window(engine)
+
+    assert page == expected_page

@@ -10,9 +10,22 @@ Item {
     readonly property var checks: bridge.checks
     readonly property bool isStopped: (status.error || "").length > 0
     readonly property bool isSendingBroken: status.sending === "missing" && !isStopped
+    signal setupRequested()
 
     function check(name) {
         return checks[name] || { "state": "", "detail": "" }
+    }
+
+    function obsCheck() {
+        const installed = check("obs")
+        const running = check("obsRunning")
+        if (installed.state === "ok" && running.state === "warning")
+            return running
+        return installed
+    }
+
+    function needsSetup(linkState) {
+        return linkState === "warning" || linkState === "missing"
     }
 
     Connections {
@@ -43,16 +56,22 @@ Item {
                 label: "Camera"
                 linkState: page.status.camera || ""
                 detail: page.status.cameraDetail || ""
+                isActionable: page.needsSetup(linkState) && !page.isStopped
+                onClicked: if (isActionable) page.setupRequested()
             }
             StatusPill {
                 label: "OBS"
-                linkState: page.check("obs").state
-                detail: page.check("obs").detail
+                linkState: page.obsCheck().state
+                detail: page.obsCheck().detail
+                isActionable: page.needsSetup(linkState)
+                onClicked: if (isActionable) page.setupRequested()
             }
             StatusPill {
                 label: "Virtual camera"
                 linkState: page.check("extension").state
                 detail: page.check("extension").detail
+                isActionable: page.needsSetup(linkState)
+                onClicked: if (isActionable) page.setupRequested()
             }
             StatusPill {
                 label: "Meetings"

@@ -74,7 +74,11 @@ ApplicationWindow {
 
             PageSlot {
                 pageIndex: window.studioPage
-                StudioPage { anchors.fill: parent; bridge: window.bridge }
+                StudioPage {
+                    anchors.fill: parent
+                    bridge: window.bridge
+                    onSetupRequested: window.currentPage = window.setupPage
+                }
             }
             PageSlot {
                 pageIndex: window.backgroundsPage
@@ -86,7 +90,7 @@ ApplicationWindow {
             }
             PageSlot {
                 pageIndex: window.setupPage
-                PlaceholderPage { anchors.fill: parent; title: "Setup" }
+                SetupPage { anchors.fill: parent; bridge: window.bridge }
             }
 
             Toast {
@@ -94,6 +98,18 @@ ApplicationWindow {
                 onUndoRequested: window.preferences.undoRemoval()
                 onDismissed: (wasUndoable) => { if (wasUndoable) window.preferences.finishRemoval() }
             }
+        }
+    }
+
+    property bool hasChosenLaunchPage: false
+
+    Connections {
+        target: window.bridge
+        enabled: !window.hasChosenLaunchPage
+        function onChecksChanged() {
+            window.hasChosenLaunchPage = true
+            if (window.bridge.isSetupNeeded)
+                window.currentPage = window.setupPage
         }
     }
 
