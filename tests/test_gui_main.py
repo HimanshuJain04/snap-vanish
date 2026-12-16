@@ -23,7 +23,7 @@ from snap_vanish.gui.updates import Updates
 from snap_vanish.link_state import LinkState
 from snap_vanish.settings import Settings
 from snap_vanish.setup_checks import CheckResult
-from snap_vanish.updates import Release
+from snap_vanish.updates import CheckProblem, Release, UpdateCheckResult
 
 
 def test_bad_config_opens_with_defaults_and_warning(tmp_path: Path) -> None:
@@ -71,7 +71,9 @@ def test_main_qml_loads_without_warnings(qt_application: QGuiApplication, tmp_pa
     bridge = Bridge(RecordingCommands(), "bad config")
 
     preferences = make_preferences(tmp_path)
-    updates = Updates(fetch=lambda: None, current="0.2.0")
+    updates = Updates(
+        fetch=lambda: UpdateCheckResult(release=None, problem=CheckProblem.NETWORK), current="0.2.0"
+    )
 
     is_loaded = create_window(engine, bridge, preferences, updates)
     qt_application.processEvents()
@@ -109,7 +111,9 @@ def test_stopped_engine_is_reported_once_and_disables_sending_controls(
     engine = QQmlApplicationEngine()
     bridge = Bridge(RecordingCommands())
     preferences = make_preferences(tmp_path)
-    updates = Updates(fetch=lambda: None, current="0.2.0")
+    updates = Updates(
+        fetch=lambda: UpdateCheckResult(release=None, problem=CheckProblem.NETWORK), current="0.2.0"
+    )
     assert create_window(engine, bridge, preferences, updates)
     root = engine.rootObjects()[0]
 
@@ -144,7 +148,9 @@ def open_window_with_checks(
     engine = QQmlApplicationEngine()
     bridge = Bridge(RecordingCommands())
     preferences = make_preferences(tmp_path)
-    updates = Updates(fetch=lambda: None, current="0.2.0")
+    updates = Updates(
+        fetch=lambda: UpdateCheckResult(release=None, problem=CheckProblem.NETWORK), current="0.2.0"
+    )
     assert create_window(engine, bridge, preferences, updates)
     root = engine.rootObjects()[0]
     if page_before is not None:
@@ -221,7 +227,9 @@ def test_update_banner_shows_only_for_a_newer_release(
     engine = QQmlApplicationEngine()
     bridge = Bridge(RecordingCommands())
     preferences = make_preferences(tmp_path)
-    updates = Updates(fetch=lambda: NEWER_RELEASE, current=current)
+    updates = Updates(
+        fetch=lambda: UpdateCheckResult(release=NEWER_RELEASE, problem=None), current=current
+    )
     assert create_window(engine, bridge, preferences, updates)
     root = engine.rootObjects()[0]
 

@@ -6,19 +6,32 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from snap_vanish.updates import (
+    CheckProblem,
     Release,
+    UpdateCheckResult,
     current_version,
     fetch_latest_release,
     find_newer_release,
     is_release_link,
+    parse_version,
 )
 
 logger = logging.getLogger(__name__)
 
 CHECKING_STATUS = "Checking for updates…"
 UP_TO_DATE_STATUS = "You have the latest version."
-CHECK_FAILED_STATUS = "Could not check for updates right now. Check your internet connection."
 UPDATE_STATUS = "snap-vanish {version} is out."
+NETWORK_PROBLEM_STATUS = "Could not reach GitHub. Check your internet connection and try again."
+SERVICE_PROBLEM_STATUS = "GitHub is not answering update checks right now. Try again later."
+UNREADABLE_RELEASE_STATUS = (
+    "The latest release has a version this app cannot read. Check the releases page by hand."
+)
+UNKNOWN_VERSION_STATUS = "This copy does not know its own version, so it cannot check for updates."
+PROBLEM_STATUSES = {
+    CheckProblem.NETWORK: NETWORK_PROBLEM_STATUS,
+    CheckProblem.SERVICE: SERVICE_PROBLEM_STATUS,
+    CheckProblem.UNREADABLE: UNREADABLE_RELEASE_STATUS,
+}
 
 
 class Updates(QObject):
@@ -29,7 +42,7 @@ class Updates(QObject):
 
     def __init__(
         self,
-        fetch: Callable[[], Release | None] = fetch_latest_release,
+        fetch: Callable[[], UpdateCheckResult] = fetch_latest_release,
         current: str | None = None,
     ) -> None:
         super().__init__()
@@ -45,6 +58,11 @@ class Updates(QObject):
     @Slot()
     def check(self) -> None:
         if self._is_checking:
+            return
+        if parse_version(self._current) is None:
+            logger.warning("cannot check for updates: running version %r is unknown", self._current)
+            self._status = UNKNOWN_VERSION_STATUS
+            self.changed.emit()
             return
         self._is_checking = True
         self._status = CHECKING_STATUS
@@ -68,25 +86,25 @@ class Updates(QObject):
 
     def _run_check(self) -> None:
         try:
-            release = self._fetch()
+            result = self._fetch()
         except Exception:
             logger.exception("the update check failed")
-            release = None
-        self._finished.emit(release)
+            result = UpdateCheckResult(None, CheckProblem.NETWORK)
+        self._finished.emit(result)
 
     @Slot(object)
-    def _show_result(self, release: Release | None) -> None:
+    def _show_result(self, result: UpdateCheckResult) -> None:
         self._is_checking = False
-        self._newer = find_newer_release(self._current, release)
-        self._status = self._status_for(release)
-        self.changed.emit()
-
-    def _status_for(self, release: Release | None) -> str:
+        if result.problem is not None:
+            self._status = PROBLEM_STATUSES[result.problem]
+            self.changed.emit()
+            return
+        self._newer = find_newer_release(self._current, result.release) or self._newer
         if self._newer is not None:
-            return UPDATE_STATUS.format(version=self._newer.version)
-        if release is None:
-            return CHECK_FAILED_STATUS
-        return UP_TO_DATE_STATUS
+            self._status = UPDATE_STATUS.format(version=self._newer.version)
+        else:
+            self._status = UP_TO_DATE_STATUS
+        self.changed.emit()
 
     def _get_current_version(self) -> str:
         return self._current

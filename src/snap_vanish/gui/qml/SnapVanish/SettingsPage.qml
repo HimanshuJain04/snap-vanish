@@ -143,7 +143,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: `You have snap-vanish ${page.updates.currentVersion}. ${page.updates.status}`
-                    color: page.updates.isUpdateShown ? Theme.accent : Theme.mutedText
+                    color: page.updates.newVersion.length > 0 ? Theme.accent : Theme.mutedText
                     font.pixelSize: Theme.bodySize
                     wrapMode: Text.Wrap
                 }
@@ -152,7 +152,7 @@ Item {
                     spacing: Theme.spacingSmall
 
                     SecondaryButton {
-                        text: page.updates.isChecking ? "Checking…" : "Check for updates"
+                        text: "Check for updates"
                         enabled: !page.updates.isChecking
                         onClicked: page.updates.check()
                     }
