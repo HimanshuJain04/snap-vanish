@@ -9,6 +9,7 @@ from snap_vanish.errors import SetupError
 logger = logging.getLogger(__name__)
 
 VIRTUAL_CAMERA_BACKEND = "obs"
+OBS_VIRTUAL_CAMERA_NAME = "OBS Virtual Camera"
 VIRTUAL_CAMERA_FPS = 30
 OBS_SETUP_HINT = (
     "If OBS is running, quit it. Otherwise install OBS 30 or later, click Start Virtual Camera "

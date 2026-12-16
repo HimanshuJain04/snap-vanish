@@ -17,6 +17,7 @@ from snap_vanish.gui.main import (
     load_settings_for_app,
     log_uncaught_error,
 )
+from snap_vanish.gui.preferences import Preferences
 from snap_vanish.link_state import LinkState
 from snap_vanish.settings import Settings
 
@@ -42,13 +43,26 @@ def test_good_config_has_no_warning(tmp_path: Path) -> None:
     assert warning == ""
 
 
-def test_main_qml_loads_without_warnings(qt_application: QGuiApplication) -> None:
+def make_preferences(library: Path) -> Preferences:
+    def keep(settings: Settings) -> None:
+        return None
+
+    class IgnoredEngine:
+        def apply_settings(self, settings: Settings) -> None:
+            return None
+
+    return Preferences(IgnoredEngine(), Settings(), save=keep, library=library, camera_names=list)
+
+
+def test_main_qml_loads_without_warnings(qt_application: QGuiApplication, tmp_path: Path) -> None:
     engine = QQmlApplicationEngine()
     warnings: list[str] = []
     engine.warnings.connect(lambda errors: warnings.extend(error.toString() for error in errors))
     bridge = Bridge(RecordingCommands(), "bad config")
 
-    is_loaded = create_window(engine, bridge)
+    preferences = make_preferences(tmp_path)
+
+    is_loaded = create_window(engine, bridge, preferences)
     qt_application.processEvents()
     close_window(engine)
 
@@ -79,11 +93,12 @@ def test_uncaught_errors_reach_the_log(caplog: pytest.LogCaptureFixture) -> None
 
 
 def test_stopped_engine_is_reported_once_and_disables_sending_controls(
-    qt_application: QGuiApplication,
+    qt_application: QGuiApplication, tmp_path: Path
 ) -> None:
     engine = QQmlApplicationEngine()
     bridge = Bridge(RecordingCommands())
-    assert create_window(engine, bridge)
+    preferences = make_preferences(tmp_path)
+    assert create_window(engine, bridge, preferences)
     root = engine.rootObjects()[0]
 
     stopped = replace(

@@ -7,13 +7,13 @@ AbstractButton {
 
     property bool isOn: false
     property string caption
+    property bool isFormRow: false
 
     implicitWidth: layout.implicitWidth
     implicitHeight: Math.max(layout.implicitHeight, Theme.switchHeight)
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.disabledOpacity
-    text: "Send to meetings"
     Accessible.name: text
     Accessible.description: caption
     Accessible.role: Accessible.CheckBox
@@ -31,23 +31,26 @@ AbstractButton {
         ColumnLayout {
             spacing: Theme.textLineGap
             Layout.alignment: Qt.AlignVCenter
+            Layout.fillWidth: control.isFormRow
 
             Text {
-                Layout.alignment: Qt.AlignRight
+                Layout.alignment: control.isFormRow ? Qt.AlignLeft : Qt.AlignRight
                 text: control.text
                 color: Theme.text
                 font.pixelSize: Theme.bodySize
                 font.weight: Font.Medium
             }
             Text {
-                Layout.alignment: Qt.AlignRight
-                Layout.maximumWidth: Theme.switchCaptionWidth
+                Layout.alignment: control.isFormRow ? Qt.AlignLeft : Qt.AlignRight
+                Layout.fillWidth: control.isFormRow
+                Layout.maximumWidth: control.isFormRow ? -1 : Theme.switchCaptionWidth
                 visible: control.caption.length > 0
                 text: control.caption
                 color: Theme.mutedText
                 font.pixelSize: Theme.captionSize
-                elide: Text.ElideRight
-                horizontalAlignment: Text.AlignRight
+                elide: control.isFormRow ? Text.ElideNone : Text.ElideRight
+                wrapMode: control.isFormRow ? Text.Wrap : Text.NoWrap
+                horizontalAlignment: control.isFormRow ? Text.AlignLeft : Text.AlignRight
             }
         }
 

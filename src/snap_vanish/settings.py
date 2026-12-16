@@ -5,7 +5,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 import tomli_w
 
@@ -19,6 +19,7 @@ from snap_vanish.timeline import EffectTimings
 logger = logging.getLogger(__name__)
 
 PROFILE_NAMES = ("meet", "teams", "discord", "zoom")
+PROFILE_TITLES = {"meet": "Meet", "teams": "Teams", "discord": "Discord", "zoom": "Zoom"}
 CONFIG_PATH = DATA_DIRECTORY / "config.toml"
 LAST_PROFILE_PATH = DATA_DIRECTORY / "last_profile"
 TOP_LEVEL_KEYS = frozenset(
@@ -52,6 +53,11 @@ class Settings:
     backgrounds: Mapping[str, Path] = field(default_factory=dict)
     active_profile: str = PROFILE_NAMES[0]
     should_send_on_launch: bool = True
+
+
+def is_number(value: object) -> TypeGuard[int | float]:
+    """True for ints and floats, but not for bools, which Python counts as ints."""
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def load_settings(path: Path = CONFIG_PATH) -> Settings:
@@ -147,8 +153,7 @@ def read_milliseconds(path: Path, document: Mapping[str, Any], key: str, default
     if key not in document:
         return default_ms
     seconds = document[key]
-    is_number = isinstance(seconds, int | float) and not isinstance(seconds, bool)
-    if not is_number or not MINIMUM_SECONDS <= seconds <= MAXIMUM_SECONDS:
+    if not is_number(seconds) or not MINIMUM_SECONDS <= seconds <= MAXIMUM_SECONDS:
         raise SetupError(
             f"{path}: {key} must be a number of seconds from {MINIMUM_SECONDS} to "
             f"{MAXIMUM_SECONDS}, got {seconds!r}"

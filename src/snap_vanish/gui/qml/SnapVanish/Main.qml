@@ -7,6 +7,7 @@ ApplicationWindow {
     id: window
 
     required property var bridge
+    required property var preferences
     property int currentPage: studioPage
     readonly property int studioPage: 0
     readonly property int backgroundsPage: 1
@@ -77,16 +78,27 @@ ApplicationWindow {
             }
             PageSlot {
                 pageIndex: window.backgroundsPage
-                PlaceholderPage { anchors.fill: parent; title: "Backgrounds" }
+                BackgroundsPage { anchors.fill: parent; bridge: window.bridge; preferences: window.preferences }
             }
             PageSlot {
                 pageIndex: window.settingsPage
-                PlaceholderPage { anchors.fill: parent; title: "Settings" }
+                SettingsPage { anchors.fill: parent; preferences: window.preferences }
             }
             PageSlot {
                 pageIndex: window.setupPage
                 PlaceholderPage { anchors.fill: parent; title: "Setup" }
             }
+
+            Toast {
+                id: toast
+                onUndoRequested: window.preferences.undoRemoval()
+                onDismissed: (wasUndoable) => { if (wasUndoable) window.preferences.finishRemoval() }
+            }
         }
+    }
+
+    Connections {
+        target: window.preferences
+        function onToast(message, canUndo) { toast.show(message, canUndo) }
     }
 }

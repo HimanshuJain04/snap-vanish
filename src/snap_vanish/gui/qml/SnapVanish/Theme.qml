@@ -18,7 +18,8 @@ QtObject {
     readonly property color accentPressed: "#E5652B"
     readonly property color accentSoft: Qt.rgba(1, 0.478, 0.239, 0.16)
     readonly property color textOnAccent: "#1A0E07"
-    readonly property color focusRing: accent
+    readonly property color focusRing: "#6CB4FF"
+    readonly property color sliderTrack: switchOffBorder
     readonly property color ok: "#3DD68C"
     readonly property color warning: "#F5B53D"
     readonly property color danger: "#FF5C5C"
@@ -94,6 +95,27 @@ QtObject {
     readonly property int switchGap: 12
     readonly property int switchHeight: 48
     readonly property int textLineGap: 2
+    readonly property int thumbnailWidth: 224
+    readonly property int thumbnailHeight: 126
+    readonly property int thumbnailGap: 16
+    readonly property int thumbnailBadgeSize: 26
+    readonly property int sliderTrackHeight: 4
+    readonly property int sliderHandleSize: 18
+    readonly property int sliderHeight: 28
+    readonly property int sectionPadding: 20
+    readonly property int contentMaximumWidth: 720
+    readonly property int toastMargin: 24
+    readonly property int toastVisibleMilliseconds: 4000
+    readonly property int dropOutlineWidth: 2
+    readonly property int sliderCommitDelay: 400
+    readonly property int secondsDecimals: 1
+    readonly property int thumbnailSourceScale: 2
+    readonly property real maskThreshold: 0.5
+    readonly property real maskSpread: 1.0
+    readonly property int toastMillisecondsPerCharacter: 60
+    readonly property int addTileIconSize: 28
+    readonly property string removeGlyph: "×"
+    readonly property string addGlyph: "+"
     readonly property int overlayChipHeight: 28
     readonly property int overlayChipPadding: 11
     readonly property int overlayDotSize: 7

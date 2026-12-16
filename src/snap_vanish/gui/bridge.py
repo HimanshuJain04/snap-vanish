@@ -10,7 +10,7 @@ from snap_vanish.engine import EngineFrame, EngineStatus
 from snap_vanish.gui.frames import to_video_frame
 from snap_vanish.link_state import LinkState
 from snap_vanish.paths import LOG_DIRECTORY
-from snap_vanish.settings import PROFILE_NAMES
+from snap_vanish.settings import PROFILE_NAMES, PROFILE_TITLES
 from snap_vanish.setup_checks import CheckResult
 
 
@@ -94,8 +94,8 @@ class Bridge(QObject):
     def _get_is_reduced_motion(self) -> bool:
         return self._is_reduced_motion
 
-    def _get_profiles(self) -> list[str]:
-        return list(PROFILE_NAMES)
+    def _get_profiles(self) -> list[dict[str, str]]:
+        return [{"value": name, "title": PROFILE_TITLES[name]} for name in PROFILE_NAMES]
 
     status = Property(dict, _get_status, notify=statusChanged)
     checks = Property(dict, _get_checks, notify=checksChanged)

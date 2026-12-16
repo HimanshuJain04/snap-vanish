@@ -6,6 +6,7 @@ from snap_vanish.errors import SetupError
 from snap_vanish.paths import PROJECT_ROOT
 from snap_vanish.settings import (
     PROFILE_NAMES,
+    PROFILE_TITLES,
     Settings,
     choose_profile,
     load_settings,
@@ -216,3 +217,7 @@ def test_last_profile_is_saved_into_a_missing_folder(tmp_path: Path) -> None:
     save_last_profile(path, "zoom")
 
     assert choose_profile(None, Settings(), path) == "zoom"
+
+
+def test_every_profile_has_a_title() -> None:
+    assert set(PROFILE_TITLES) == set(PROFILE_NAMES)
