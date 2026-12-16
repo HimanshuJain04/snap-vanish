@@ -4,6 +4,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 APPLICATION_NAME = "snap-vanish"
 BUNDLE_DIRECTORY_ATTRIBUTE = "_MEIPASS"
+MODELS_FOLDER_NAME = "models"
 LOG_DIRECTORY = Path.home() / "Library" / "Logs" / APPLICATION_NAME
 
 
@@ -22,8 +23,8 @@ def data_directory() -> Path:
 def models_directory() -> Path:
     """The models bundled inside the app when packaged, else PROJECT_ROOT/models."""
     if is_packaged():
-        return Path(getattr(sys, BUNDLE_DIRECTORY_ATTRIBUTE)) / "models"
-    return PROJECT_ROOT / "models"
+        return Path(getattr(sys, BUNDLE_DIRECTORY_ATTRIBUTE)) / MODELS_FOLDER_NAME
+    return PROJECT_ROOT / MODELS_FOLDER_NAME
 
 
 DATA_DIRECTORY = data_directory()

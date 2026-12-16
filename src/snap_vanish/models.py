@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from snap_vanish.errors import SetupError
-from snap_vanish.paths import models_directory
+from snap_vanish.paths import is_packaged, models_directory
 
 logger = logging.getLogger(__name__)
 
@@ -65,9 +65,15 @@ def download(model: ModelSpec, destination: Path) -> None:
 def ensure_model(model: ModelSpec, directory: Path = MODELS_DIRECTORY) -> Path:
     """Path to a checksum-verified copy of `model`, downloaded on demand; SetupError on failure."""
     target = directory / model.filename
-    if target.exists():
-        if compute_sha256(target) == model.sha256:
-            return target
+    is_present = target.exists()
+    if is_present and compute_sha256(target) == model.sha256:
+        return target
+    if is_packaged():
+        raise SetupError(
+            f"{model.filename} is missing or damaged in snap-vanish.app. Download the app again "
+            "and reinstall it."
+        )
+    if is_present:
         logger.warning("model %s fails its checksum, downloading it again", target)
         target.unlink()
 
