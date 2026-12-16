@@ -11,6 +11,7 @@ import tomli_w
 
 from snap_vanish.camera import DEFAULT_HEIGHT, DEFAULT_WIDTH
 from snap_vanish.errors import SetupError
+from snap_vanish.models import PARTIAL_SUFFIX
 from snap_vanish.paths import DATA_DIRECTORY
 from snap_vanish.session import DEFAULT_CAMERA_INDEX
 from snap_vanish.timeline import EffectTimings
@@ -38,7 +39,6 @@ MAXIMUM_SECONDS = 600
 MAXIMUM_CAMERA_INDEX = 99
 MAXIMUM_WIDTH = 3840
 MAXIMUM_HEIGHT = 2160
-PARTIAL_SUFFIX = ".part"
 
 
 @dataclass(frozen=True)
