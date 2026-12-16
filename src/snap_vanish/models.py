@@ -85,3 +85,17 @@ def ensure_model(model: ModelSpec, directory: Path = MODELS_DIRECTORY) -> Path:
 
     partial.rename(target)
     return target
+
+
+APP_MODELS = (HAND_LANDMARKER, SELFIE_MULTICLASS_SEGMENTER)
+
+
+def ensure_app_models(directory: Path = MODELS_DIRECTORY) -> list[Path]:
+    """Checksum-verified copies of every model the app loads, for bundling into the .app."""
+    return [ensure_model(model, directory) for model in APP_MODELS]
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    for path in ensure_app_models():
+        logger.info("ready: %s", path)
