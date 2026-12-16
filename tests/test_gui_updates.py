@@ -144,3 +144,81 @@ def test_current_version_reaches_qml(qt_application: QGuiApplication) -> None:
 
     assert updates.property("currentVersion") == "0.2.0"
     updates.shutdown()
+
+
+def release(version: str) -> UpdateCheckResult:
+    return UpdateCheckResult(
+        release=Release(version=version, page_url=PAGE_URL, download_url=DMG_URL), problem=None
+    )
+
+
+def test_a_later_version_shows_again_after_dismissing(qt_application: QGuiApplication) -> None:
+    results = [release("0.3.0"), release("0.4.0")]
+    updates = Updates(fetch=lambda: results.pop(0), current="0.2.0")
+    checked(qt_application, updates)
+    updates.dismiss()
+
+    checked(qt_application, updates)
+
+    assert updates.property("isUpdateShown") is True
+    assert updates.property("newVersion") == "0.4.0"
+    updates.shutdown()
+
+
+def test_the_same_version_stays_dismissed(qt_application: QGuiApplication) -> None:
+    results = [release("0.3.0"), release("0.3.0")]
+    updates = Updates(fetch=lambda: results.pop(0), current="0.2.0")
+    checked(qt_application, updates)
+    updates.dismiss()
+
+    checked(qt_application, updates)
+
+    assert updates.property("isUpdateShown") is False
+    updates.shutdown()
+
+
+def test_a_check_that_finds_nothing_newer_drops_the_old_offer(
+    qt_application: QGuiApplication,
+) -> None:
+    results = [release("0.3.0"), release("0.2.0")]
+    updates = Updates(fetch=lambda: results.pop(0), current="0.2.0")
+    checked(qt_application, updates)
+
+    checked(qt_application, updates)
+
+    assert updates.property("newVersion") == ""
+    assert updates.property("status") == UP_TO_DATE_STATUS
+    updates.shutdown()
+
+
+def test_a_download_macos_will_not_open_says_so(
+    qt_application: QGuiApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("snap_vanish.gui.updates.QDesktopServices.openUrl", lambda url: False)
+    updates = checked(qt_application, Updates(fetch=lambda: FOUND, current="0.2.0"))
+
+    updates.openDownload()
+
+    assert PAGE_URL in updates.property("status")
+    updates.shutdown()
+
+
+def test_an_unexpected_fetch_error_is_not_called_a_network_problem(
+    qt_application: QGuiApplication,
+) -> None:
+    def broken() -> UpdateCheckResult:
+        raise KeyError("surprise")
+
+    updates = checked(qt_application, Updates(fetch=broken, current="0.2.0"))
+
+    assert updates.property("status") == UNREADABLE_RELEASE_STATUS
+    updates.shutdown()
+
+
+def test_check_after_shutdown_does_nothing(qt_application: QGuiApplication) -> None:
+    updates = Updates(fetch=lambda: FOUND, current="0.2.0")
+    updates.shutdown()
+
+    updates.check()
+
+    assert updates.property("isChecking") is False
