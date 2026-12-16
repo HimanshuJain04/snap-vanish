@@ -379,3 +379,14 @@ def test_camera_problem_is_logged_once_not_every_retry(caplog: pytest.LogCapture
             harness.clock.seconds += 2.1
 
     assert len(caplog.records) == 1
+
+
+def test_unknown_profile_is_refused_before_it_reaches_the_engine(isolated_profile: Path) -> None:
+    harness = Harness([ScriptedCapture()])
+
+    with pytest.raises(ValueError, match="skype"):
+        harness.engine.switch_profile("skype")
+    frame = harness.engine.step()
+
+    assert frame.status.profile == "meet"
+    assert read_last_profile(isolated_profile) is None

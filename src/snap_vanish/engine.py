@@ -22,7 +22,7 @@ from snap_vanish.camera import Image, open_camera, read_frame
 from snap_vanish.compositing import cover_resize
 from snap_vanish.errors import SetupError
 from snap_vanish.link_state import LinkState
-from snap_vanish.settings import Settings
+from snap_vanish.settings import PROFILE_NAMES, Settings
 from snap_vanish.timeline import EffectState, EffectTimeline
 from snap_vanish.virtual_camera import VirtualCamera, open_virtual_camera
 
@@ -116,6 +116,11 @@ class Engine:
         self._commands.put(self._request_vanish)
 
     def switch_profile(self, name: str) -> None:
+        """ValueError on the calling thread when `name` is not one of PROFILE_NAMES."""
+        if name not in PROFILE_NAMES:
+            raise ValueError(
+                f"unknown profile {name!r}; expected one of {', '.join(PROFILE_NAMES)}"
+            )
         self._commands.put(
             lambda: switch_profile(name, self._pipeline, self._state, self._settings)
         )
@@ -127,7 +132,7 @@ class Engine:
         self._commands.put(self._start_sending if is_sending else self._stop_sending)
 
     def step(self) -> EngineFrame:
-        """Apply queued commands, then read, render and send one frame."""
+        """One frame; camera and OBS faults show in status, model errors raise and stop `run`."""
         self._run_commands()
         image = self._read_image()
         if image is None:
