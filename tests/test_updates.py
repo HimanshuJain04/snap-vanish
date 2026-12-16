@@ -9,9 +9,11 @@ import pytest
 from snap_vanish.updates import (
     DMG_ASSET_NAME,
     LATEST_RELEASE_URL,
+    CheckProblem,
     Release,
     fetch_latest_release,
     find_newer_release,
+    is_release_link,
     parse_version,
 )
 
@@ -53,41 +55,61 @@ def test_fetch_reads_version_and_dmg_url() -> None:
         requests.append(request)
         return FakeResponse(release_json())
 
-    release = fetch_latest_release(opener)
+    result = fetch_latest_release(opener)
 
-    assert release == Release(version="0.3.0", page_url=PAGE_URL, download_url=DMG_URL)
+    assert result.release == Release(version="0.3.0", page_url=PAGE_URL, download_url=DMG_URL)
+    assert result.problem is None
     assert requests[0].full_url == LATEST_RELEASE_URL
     assert requests[0].get_header("User-agent").startswith("snap-vanish/")
 
 
 def test_release_without_a_dmg_links_to_its_page() -> None:
-    release = fetch_latest_release(lambda request, timeout: FakeResponse(release_json(assets=[])))
+    result = fetch_latest_release(lambda request, timeout: FakeResponse(release_json(assets=[])))
 
-    assert release is not None
-    assert release.download_url == PAGE_URL
+    assert result.release is not None
+    assert result.release.download_url == PAGE_URL
 
 
 @pytest.mark.parametrize(
-    "failure",
+    ("failure", "problem"),
     [
-        urllib.error.URLError("offline"),
-        TimeoutError("slow"),
-        urllib.error.HTTPError(LATEST_RELEASE_URL, 404, "Not Found", Message(), None),
+        (urllib.error.URLError("offline"), CheckProblem.NETWORK),
+        (TimeoutError("slow"), CheckProblem.NETWORK),
+        (
+            urllib.error.HTTPError(LATEST_RELEASE_URL, 403, "rate limited", Message(), None),
+            CheckProblem.SERVICE,
+        ),
+        (
+            urllib.error.HTTPError(LATEST_RELEASE_URL, 404, "Not Found", Message(), None),
+            CheckProblem.SERVICE,
+        ),
     ],
 )
-def test_network_failure_gives_no_release_and_a_warning(
-    failure: Exception, caplog: pytest.LogCaptureFixture
+def test_a_failed_request_names_its_problem_and_warns(
+    failure: Exception, problem: CheckProblem, caplog: pytest.LogCaptureFixture
 ) -> None:
     def opener(request: Any, timeout: float) -> FakeResponse:
         raise failure
 
-    assert fetch_latest_release(opener) is None
+    result = fetch_latest_release(opener)
+
+    assert result.release is None
+    assert result.problem is problem
     assert "could not check for updates" in caplog.text
 
 
-@pytest.mark.parametrize("body", [b"not json", b"[]", json.dumps({"tag_name": "beta"}).encode()])
-def test_unexpected_response_gives_no_release(body: bytes) -> None:
-    assert fetch_latest_release(lambda request, timeout: FakeResponse(body)) is None
+@pytest.mark.parametrize(
+    "body",
+    [b"not json", b"[]", release_json(tag="v0.3.0rc1"), release_json(tag="beta")],
+)
+def test_an_unreadable_release_is_its_own_problem_and_warns(
+    body: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    result = fetch_latest_release(lambda request, timeout: FakeResponse(body))
+
+    assert result.release is None
+    assert result.problem is CheckProblem.UNREADABLE
+    assert "could not read the latest release" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -121,13 +143,30 @@ def test_unknown_current_version_offers_nothing() -> None:
 def test_links_outside_this_repo_releases_are_ignored(download_url: str) -> None:
     body = release_json(assets=[{"name": DMG_ASSET_NAME, "browser_download_url": download_url}])
 
-    release = fetch_latest_release(lambda request, timeout: FakeResponse(body))
+    result = fetch_latest_release(lambda request, timeout: FakeResponse(body))
 
-    assert release is not None
-    assert release.download_url == PAGE_URL
+    assert result.release is not None
+    assert result.release.download_url == PAGE_URL
 
 
 def test_release_page_outside_this_repo_is_rejected() -> None:
     body = json.dumps({"tag_name": "v0.3.0", "html_url": "https://evil.example.com/"}).encode()
 
-    assert fetch_latest_release(lambda request, timeout: FakeResponse(body)) is None
+    assert fetch_latest_release(lambda request, timeout: FakeResponse(body)).release is None
+
+
+@pytest.mark.parametrize(
+    ("url", "is_trusted"),
+    [
+        (DMG_URL, True),
+        (
+            "https://github.com/HimanshuJain04/snap-vanish/releases/../../../evil/x/releases/a.dmg",
+            False,
+        ),
+        ("https://GITHUB.com/HimanshuJain04/snap-vanish/releases/tag/v1", False),
+        ("https://github.com.evil.example/HimanshuJain04/snap-vanish/releases/a.dmg", False),
+        ("https://github.com/HimanshuJain04/snap-vanish-evil/releases/a.dmg", False),
+    ],
+)
+def test_release_links_are_checked_by_their_parts(url: str, is_trusted: bool) -> None:
+    assert is_release_link(url) is is_trusted
