@@ -17,6 +17,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from snap_vanish.engine import Capture, Engine
 from snap_vanish.errors import SetupError
 from snap_vanish.gui.bridge import Bridge
+from snap_vanish.gui.preferences import Preferences
 from snap_vanish.gui.worker import EngineWorker
 from snap_vanish.hands import HandTracker
 from snap_vanish.paths import APPLICATION_NAME, LOG_DIRECTORY
@@ -76,11 +77,12 @@ def load_settings_for_app(path: Path = CONFIG_PATH) -> tuple[Settings, str]:
         return Settings(), f"{error}. {CONFIG_FALLBACK_NOTE}"
 
 
-def create_window(engine: QQmlApplicationEngine, bridge: Bridge) -> bool:
+def create_window(engine: QQmlApplicationEngine, bridge: Bridge, preferences: Preferences) -> bool:
     """Load the main window into `engine`; False when QML failed to load."""
-    QQuickStyle.setStyle(CONTROLS_STYLE)
+    if QQuickStyle.name() != CONTROLS_STYLE:
+        QQuickStyle.setStyle(CONTROLS_STYLE)
     engine.addImportPath(str(QML_IMPORT_DIRECTORY))
-    engine.setInitialProperties({"bridge": bridge})
+    engine.setInitialProperties({"bridge": bridge, "preferences": preferences})
     engine.loadFromModule(QML_MODULE, QML_MAIN_TYPE)
     return bool(engine.rootObjects())
 
@@ -139,6 +141,7 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
         if settings.should_send_on_launch:
             engine.set_sending(True)
         bridge = Bridge(engine, warning, is_reduced_motion=is_reduce_motion_on())
+        preferences = Preferences(engine, settings)
         bridge.set_checks(
             {
                 "obs": check_obs_installed(),
@@ -149,7 +152,7 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
         worker = EngineWorker(engine)
         worker.frameReady.connect(lambda: show_latest(worker, bridge))
         qml_engine = QQmlApplicationEngine()
-        if not create_window(qml_engine, bridge):
+        if not create_window(qml_engine, bridge, preferences):
             logger.error("the window failed to load; see the QML errors above")
             return EXIT_SETUP_FAILED
         worker.start()

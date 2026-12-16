@@ -19,6 +19,7 @@ from snap_vanish.timeline import EffectTimings
 logger = logging.getLogger(__name__)
 
 PROFILE_NAMES = ("meet", "teams", "discord", "zoom")
+PROFILE_TITLES = {"meet": "Meet", "teams": "Teams", "discord": "Discord", "zoom": "Zoom"}
 CONFIG_PATH = DATA_DIRECTORY / "config.toml"
 LAST_PROFILE_PATH = DATA_DIRECTORY / "last_profile"
 TOP_LEVEL_KEYS = frozenset(

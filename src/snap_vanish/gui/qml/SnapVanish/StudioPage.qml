@@ -88,11 +88,12 @@ Item {
             Layout.fillWidth: true
             implicitHeight: Math.max(chips.implicitHeight, vanishRow.implicitHeight, sendSwitch.implicitHeight)
 
-            ProfileChips {
+            ChoiceChips {
                 id: chips
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                profiles: page.bridge.profiles
+                label: "Meeting app"
+                options: page.bridge.profiles
                 current: page.status.profile || ""
                 onChosen: (name) => page.bridge.switchProfile(name)
             }
@@ -130,8 +131,9 @@ Item {
                 Item { width: Theme.handIconSize; height: Theme.borderWidth }
             }
 
-            SendSwitch {
+            ToggleSwitch {
                 id: sendSwitch
+                text: "Send to meetings"
                 objectName: "sendSwitch"
                 enabled: !page.isStopped
                 anchors.right: parent.right

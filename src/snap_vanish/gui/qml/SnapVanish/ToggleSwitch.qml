@@ -13,7 +13,6 @@ AbstractButton {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.disabledOpacity
-    text: "Send to meetings"
     Accessible.name: text
     Accessible.description: caption
     Accessible.role: Accessible.CheckBox

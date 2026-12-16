@@ -94,6 +94,18 @@ QtObject {
     readonly property int switchGap: 12
     readonly property int switchHeight: 48
     readonly property int textLineGap: 2
+    readonly property int thumbnailWidth: 224
+    readonly property int thumbnailHeight: 126
+    readonly property int thumbnailGap: 16
+    readonly property int thumbnailBadgeSize: 26
+    readonly property int sliderTrackHeight: 4
+    readonly property int sliderHandleSize: 18
+    readonly property int sliderHeight: 28
+    readonly property int sectionPadding: 20
+    readonly property int contentMaximumWidth: 720
+    readonly property int toastMargin: 24
+    readonly property int toastVisibleMilliseconds: 4000
+    readonly property int dropOutlineWidth: 2
     readonly property int overlayChipHeight: 28
     readonly property int overlayChipPadding: 11
     readonly property int overlayDotSize: 7

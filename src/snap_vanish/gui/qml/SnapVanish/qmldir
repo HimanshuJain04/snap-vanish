@@ -5,9 +5,9 @@ Sidebar 1.0 Sidebar.qml
 SidebarButton 1.0 SidebarButton.qml
 Icon 1.0 Icon.qml
 StatusPill 1.0 StatusPill.qml
-ProfileChips 1.0 ProfileChips.qml
+ChoiceChips 1.0 ChoiceChips.qml
 VanishButton 1.0 VanishButton.qml
-SendSwitch 1.0 SendSwitch.qml
+ToggleSwitch 1.0 ToggleSwitch.qml
 Banner 1.0 Banner.qml
 PreviewPanel 1.0 PreviewPanel.qml
 StudioPage 1.0 StudioPage.qml
@@ -15,3 +15,9 @@ PlaceholderPage 1.0 PlaceholderPage.qml
 FocusRing 1.0 FocusRing.qml
 SecondaryButton 1.0 SecondaryButton.qml
 OverlayChip 1.0 OverlayChip.qml
+Toast 1.0 Toast.qml
+Thumbnail 1.0 Thumbnail.qml
+LabeledSlider 1.0 LabeledSlider.qml
+SettingsSection 1.0 SettingsSection.qml
+BackgroundsPage 1.0 BackgroundsPage.qml
+SettingsPage 1.0 SettingsPage.qml

@@ -1,0 +1,112 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Item {
+    id: page
+
+    required property var preferences
+    readonly property var settings: preferences.settings
+    readonly property var limits: preferences.limits
+    readonly property var resolutionOptions: [
+        { "value": 720, "title": "720p" },
+        { "value": 1080, "title": "1080p, sharper but slower" }
+    ]
+    readonly property var timingSliders: [
+        { "key": "dissolveSeconds", "title": "Dissolve", "caption": "How long you take to turn to dust." },
+        { "key": "goneSeconds", "title": "Gone", "caption": "How long the background shows before you come back." },
+        { "key": "returnSeconds", "title": "Return", "caption": "How long you take to fade back in." }
+    ]
+
+    Text {
+        id: heading
+        x: Theme.spacingLarge
+        y: Theme.pageTopMargin
+        text: "Settings"
+        color: Theme.text
+        font.pixelSize: Theme.titleSize
+        font.weight: Font.Bold
+        Accessible.role: Accessible.Heading
+    }
+
+    ScrollView {
+        id: scroller
+        anchors.fill: parent
+        anchors.topMargin: heading.y + heading.height + Theme.spacing
+        contentWidth: availableWidth
+        clip: true
+
+        ColumnLayout {
+            x: Theme.spacingLarge
+            width: Math.min(scroller.availableWidth - Theme.spacingLarge * 2, Theme.contentMaximumWidth)
+            spacing: Theme.spacing
+
+            SettingsSection {
+                Layout.fillWidth: true
+                title: "Camera"
+
+                ChoiceChips {
+                    Layout.fillWidth: true
+                    visible: page.preferences.cameraOptions.length > 0
+                    options: page.preferences.cameraOptions
+                    current: page.settings.cameraIndex
+                    onChosen: (index) => page.preferences.updateSetting("cameraIndex", index)
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: page.preferences.cameraOptions.length === 0
+                    text: "No camera found. Plug one in, then reopen snap-vanish."
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.bodySize
+                    wrapMode: Text.Wrap
+                }
+            }
+
+            SettingsSection {
+                Layout.fillWidth: true
+                title: "Resolution"
+
+                ChoiceChips {
+                    Layout.fillWidth: true
+                    options: page.resolutionOptions
+                    current: page.settings.height
+                    onChosen: (height) => page.preferences.updateSetting("height", height)
+                }
+            }
+
+            SettingsSection {
+                Layout.fillWidth: true
+                title: "Effect timings"
+
+                Repeater {
+                    model: page.timingSliders
+
+                    LabeledSlider {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        title: modelData.title
+                        caption: modelData.caption
+                        value: page.settings[modelData.key]
+                        minimum: page.limits[modelData.key].minimum
+                        maximum: page.limits[modelData.key].maximum
+                        step: page.limits[modelData.key].step
+                        onCommitted: (seconds) => page.preferences.updateSetting(modelData.key, seconds)
+                    }
+                }
+            }
+
+            SettingsSection {
+                Layout.fillWidth: true
+                title: "Starting up"
+
+                ToggleSwitch {
+                    text: "Send to meetings when snap-vanish opens"
+                    isOn: page.settings.sendOnLaunch
+                    onClicked: page.preferences.updateSetting("sendOnLaunch", !isOn)
+                }
+            }
+
+            Item { Layout.preferredHeight: Theme.spacingLarge }
+        }
+    }
+}

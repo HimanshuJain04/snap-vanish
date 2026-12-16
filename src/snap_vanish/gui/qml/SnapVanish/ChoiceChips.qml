@@ -4,42 +4,44 @@ import QtQuick.Controls
 Column {
     id: chips
 
-    property var profiles: []
-    property string current
-    readonly property var titles: ({ "meet": "Meet", "teams": "Teams", "discord": "Discord", "zoom": "Zoom" })
-    signal chosen(string name)
+    property string label
+    property var options: []
+    property var current
+    signal chosen(var value)
 
     spacing: Theme.spacingSmall
     Accessible.role: Accessible.Grouping
-    Accessible.name: "Meeting app"
+    Accessible.name: label
 
     Text {
-        text: "Meeting app"
+        visible: chips.label.length > 0
+        text: chips.label
         color: Theme.mutedText
         font.pixelSize: Theme.captionSize
     }
 
-    Row {
+    Flow {
+        width: parent.width > 0 ? parent.width : implicitWidth
         spacing: Theme.chipGap
 
         Repeater {
-            model: chips.profiles
+            model: chips.options
 
             AbstractButton {
                 id: chip
-                required property string modelData
-                readonly property bool isCurrent: modelData === chips.current
+                required property var modelData
+                readonly property bool isCurrent: modelData.value === chips.current
 
                 implicitHeight: Theme.chipHeight
                 implicitWidth: label.implicitWidth + Theme.chipPadding * 2
                 hoverEnabled: true
                 focusPolicy: Qt.StrongFocus
+                text: modelData.title
+                Accessible.name: text
+                Accessible.role: Accessible.RadioButton
                 Accessible.checkable: true
                 Accessible.checked: isCurrent
-                text: chips.titles[modelData] || modelData
-                Accessible.name: `${text} profile`
-                Accessible.role: Accessible.RadioButton
-                onClicked: chips.chosen(modelData)
+                onClicked: chips.chosen(modelData.value)
 
                 function fillColor() {
                     if (isCurrent)
