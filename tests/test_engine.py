@@ -8,7 +8,7 @@ import pytest
 from fakes import HEIGHT, WIDTH, LeftHalfSegmenter, StillTracker, camera_image
 
 from snap_vanish import app
-from snap_vanish.camera import Image
+from snap_vanish.camera import FULL_HD_HEIGHT, FULL_HD_WIDTH, Image
 from snap_vanish.engine import Engine, EngineFrame
 from snap_vanish.errors import SetupError
 from snap_vanish.hands import Hand
@@ -241,7 +241,39 @@ def test_apply_settings_with_new_camera_reopens_capture() -> None:
     harness.engine.step()
 
     assert first.is_released
-    assert harness.opened == [(0, WIDTH, HEIGHT), (1, WIDTH, HEIGHT)]
+    assert harness.opened == [
+        (0, FULL_HD_WIDTH, FULL_HD_HEIGHT),
+        (1, FULL_HD_WIDTH, FULL_HD_HEIGHT),
+    ]
+
+
+def test_new_size_keeps_the_camera_open() -> None:
+    capture = ScriptedCapture()
+    harness = Harness([capture])
+    harness.engine.step()
+
+    harness.engine.apply_settings(Settings(width=WIDTH // 2, height=HEIGHT // 2))
+    frame = harness.engine.step()
+
+    assert not capture.is_released
+    assert len(harness.opened) == 1
+    assert frame.preview.shape == (HEIGHT // 2, WIDTH // 2, 3)
+
+
+def test_camera_opens_at_full_hd_whatever_the_output_size() -> None:
+    harness = Harness([ScriptedCapture()], Settings(width=WIDTH // 2, height=HEIGHT // 2))
+
+    harness.engine.step()
+
+    assert harness.opened == [(0, FULL_HD_WIDTH, FULL_HD_HEIGHT)]
+
+
+def test_camera_opens_at_an_output_size_above_full_hd() -> None:
+    harness = Harness([ScriptedCapture()], Settings(width=3840, height=2160))
+
+    harness.engine.step()
+
+    assert harness.opened == [(0, 3840, 2160)]
 
 
 def test_new_timings_mid_effect_keep_the_effect_running() -> None:

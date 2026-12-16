@@ -16,6 +16,7 @@ from snap_vanish.backgrounds import (
     list_pictures,
     remove_picture,
 )
+from snap_vanish.camera import DEFAULT_HEIGHT, DEFAULT_WIDTH, FULL_HD_HEIGHT, FULL_HD_WIDTH
 from snap_vanish.compositing import (
     BACKGROUNDS_DIRECTORY,
     BUNDLED_BACKGROUND_PATH,
@@ -45,7 +46,7 @@ TIMING_FIELDS = {
     "goneSeconds": "gone_ms",
     "returnSeconds": "return_ms",
 }
-WIDTH_BY_HEIGHT = {720: 1280, 1080: 1920}
+WIDTH_BY_HEIGHT = {DEFAULT_HEIGHT: DEFAULT_WIDTH, FULL_HD_HEIGHT: FULL_HD_WIDTH}
 BUNDLED_PICTURE_NAME = "Clouds"
 LOCAL_DEFAULT_PICTURE_NAME = "Default"
 UNKNOWN_PICTURE_MESSAGE = "That picture is not in your library. Add it first."

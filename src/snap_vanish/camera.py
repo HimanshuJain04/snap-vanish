@@ -12,6 +12,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_WIDTH = 1280
 DEFAULT_HEIGHT = 720
+FULL_HD_WIDTH = 1920
+FULL_HD_HEIGHT = 1080
 REQUESTED_FPS = 60
 
 Image = NDArray[np.uint8]
