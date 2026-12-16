@@ -8,16 +8,14 @@ BUNDLE_DIRECTORY_ATTRIBUTE = "_MEIPASS"
 
 def is_packaged() -> bool:
     """True inside the PyInstaller-built app, where PROJECT_ROOT is read-only."""
-    return bool(getattr(sys, "frozen", False))
+    return hasattr(sys, BUNDLE_DIRECTORY_ATTRIBUTE)
 
 
 def data_directory() -> Path:
-    """Where config, backgrounds and the last profile live; created when packaged."""
+    """Where config, backgrounds and the last profile live; writers create it when missing."""
     if not is_packaged():
         return PROJECT_ROOT
-    directory = Path.home() / "Library" / "Application Support" / APPLICATION_NAME
-    directory.mkdir(parents=True, exist_ok=True)
-    return directory
+    return Path.home() / "Library" / "Application Support" / APPLICATION_NAME
 
 
 def models_directory() -> Path:

@@ -148,7 +148,7 @@ def test_save_then_load_round_trips(tmp_path: Path) -> None:
         height=1080,
         backgrounds={"meet": tmp_path / "office.png", "zoom": tmp_path / "beach.jpg"},
         active_profile="zoom",
-        send_on_launch=False,
+        should_send_on_launch=False,
     )
 
     save_settings(original, path)
@@ -163,7 +163,35 @@ def test_return_seconds_sets_return_ms(tmp_path: Path) -> None:
 
 
 def test_send_on_launch_defaults_to_on(tmp_path: Path) -> None:
-    assert load_settings(tmp_path / "config.toml").send_on_launch is True
+    assert load_settings(tmp_path / "config.toml").should_send_on_launch is True
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        Settings(timings=EffectTimings(return_ms=50)),
+        Settings(width=5000),
+        Settings(camera_index=100),
+        Settings(active_profile="skype"),
+    ],
+)
+def test_save_refuses_settings_the_next_launch_would_reject(
+    tmp_path: Path, settings: Settings
+) -> None:
+    path = write_config(tmp_path, "gone_seconds = 4\n")
+
+    with pytest.raises(SetupError, match="config.toml"):
+        save_settings(settings, path)
+    assert path.read_text(encoding="utf-8") == "gone_seconds = 4\n"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_save_creates_the_data_folder(tmp_path: Path) -> None:
+    path = tmp_path / "Application Support" / "snap-vanish" / "config.toml"
+
+    save_settings(Settings(), path)
+
+    assert load_settings(path) == Settings()
 
 
 def test_save_leaves_old_file_when_write_fails(

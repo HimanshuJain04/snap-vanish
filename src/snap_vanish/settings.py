@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import os
 import tomllib
@@ -50,7 +51,7 @@ class Settings:
     height: int = DEFAULT_HEIGHT
     backgrounds: Mapping[str, Path] = field(default_factory=dict)
     active_profile: str = PROFILE_NAMES[0]
-    send_on_launch: bool = True
+    should_send_on_launch: bool = True
 
 
 def load_settings(path: Path = CONFIG_PATH) -> Settings:
@@ -86,7 +87,9 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
             name: read_picture_path(path, name, value) for name, value in profiles.items()
         },
         active_profile=read_profile_name(path, document, defaults.active_profile),
-        send_on_launch=read_boolean(path, document, "send_on_launch", defaults.send_on_launch),
+        should_send_on_launch=read_boolean(
+            path, document, "send_on_launch", defaults.should_send_on_launch
+        ),
     )
 
 
@@ -97,7 +100,7 @@ def save_settings(settings: Settings, path: Path = CONFIG_PATH) -> None:
         "gone_seconds": settings.timings.gone_ms / MILLISECONDS_PER_SECOND,
         "return_seconds": settings.timings.return_ms / MILLISECONDS_PER_SECOND,
         "active_profile": settings.active_profile,
-        "send_on_launch": settings.send_on_launch,
+        "send_on_launch": settings.should_send_on_launch,
         "camera": {
             "index": settings.camera_index,
             "width": settings.width,
@@ -107,11 +110,21 @@ def save_settings(settings: Settings, path: Path = CONFIG_PATH) -> None:
     }
     partial = path.with_name(f"{path.name}{PARTIAL_SUFFIX}")
     try:
-        partial.write_text(tomli_w.dumps(document), encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_durably(partial, tomli_w.dumps(document))
+        load_settings(partial)
         os.replace(partial, path)
-    except OSError as error:
-        partial.unlink(missing_ok=True)
+    except (OSError, SetupError) as error:
+        with contextlib.suppress(OSError):
+            partial.unlink(missing_ok=True)
         raise SetupError(f"could not save settings to {path}: {error}") from error
+
+
+def write_durably(path: Path, text: str) -> None:
+    with path.open("w", encoding="utf-8") as file:
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
 
 
 def reject_unknown_keys(
@@ -198,6 +211,7 @@ def read_last_profile(path: Path) -> str | None:
 
 def save_last_profile(path: Path, name: str) -> None:
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"{name}\n", encoding="utf-8")
     except OSError as error:
         logger.warning("could not remember profile %s in %s: %s", name, path, error)
