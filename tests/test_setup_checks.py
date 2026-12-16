@@ -18,6 +18,7 @@ from snap_vanish.setup_checks import (
     check_obs_installed,
     check_obs_running,
     check_virtual_camera_extension,
+    is_reduce_motion_on,
     parse_extension_state,
     run_command,
 )
@@ -257,3 +258,23 @@ def test_command_that_times_out_is_none(monkeypatch: pytest.MonkeyPatch) -> None
 def test_command_output_and_exit_code_are_returned() -> None:
     assert run_command(["/bin/echo", "hello"]) == CommandResult("hello\n", SUCCESS_EXIT)
     assert run_command(["/usr/bin/false"]) == CommandResult("", PGREP_NO_MATCH_EXIT)
+
+
+@pytest.mark.parametrize(
+    ("result", "is_reduced"),
+    [
+        (CommandResult("1\n", SUCCESS_EXIT), True),
+        (CommandResult("0\n", SUCCESS_EXIT), False),
+        (CommandResult("", ERROR_EXIT), False),
+        (None, False),
+    ],
+)
+def test_reduce_motion_follows_macos(result: CommandResult | None, is_reduced: bool) -> None:
+    commands: list[list[str]] = []
+
+    def run(arguments: list[str]) -> CommandResult | None:
+        commands.append(arguments)
+        return result
+
+    assert is_reduce_motion_on(run) is is_reduced
+    assert commands == [["defaults", "read", "com.apple.universalaccess", "reduceMotion"]]

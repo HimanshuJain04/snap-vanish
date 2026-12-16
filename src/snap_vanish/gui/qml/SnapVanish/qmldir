@@ -1,0 +1,17 @@
+module SnapVanish
+singleton Theme 1.0 Theme.qml
+Main 1.0 Main.qml
+Sidebar 1.0 Sidebar.qml
+SidebarButton 1.0 SidebarButton.qml
+Icon 1.0 Icon.qml
+StatusPill 1.0 StatusPill.qml
+ProfileChips 1.0 ProfileChips.qml
+VanishButton 1.0 VanishButton.qml
+SendSwitch 1.0 SendSwitch.qml
+Banner 1.0 Banner.qml
+PreviewPanel 1.0 PreviewPanel.qml
+StudioPage 1.0 StudioPage.qml
+PlaceholderPage 1.0 PlaceholderPage.qml
+FocusRing 1.0 FocusRing.qml
+SecondaryButton 1.0 SecondaryButton.qml
+OverlayChip 1.0 OverlayChip.qml

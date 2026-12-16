@@ -115,7 +115,7 @@ def test_sending_is_off_until_switched_on() -> None:
     frame = harness.engine.step()
 
     assert harness.outputs == []
-    assert frame.status.sending is LinkState.WARNING
+    assert frame.status.sending is LinkState.OFF
 
 
 def test_vanish_command_starts_dissolve() -> None:
@@ -229,7 +229,7 @@ def test_set_sending_false_closes_output() -> None:
     frame = harness.engine.step()
 
     assert harness.outputs[0].is_closed
-    assert frame.status.sending is LinkState.WARNING
+    assert frame.status.sending is LinkState.OFF
 
 
 def test_apply_settings_with_new_camera_reopens_capture() -> None:
@@ -319,7 +319,7 @@ def test_unexpected_error_reports_a_stopped_engine_and_releases() -> None:
 
     assert frames[-1].status.camera is LinkState.MISSING
     assert frames[-1].status.sending is LinkState.MISSING
-    assert "stopped after an error" in frames[-1].status.error
+    assert "Something went wrong" in frames[-1].status.error
     assert capture.is_released
     assert harness.outputs[-1].is_closed
 

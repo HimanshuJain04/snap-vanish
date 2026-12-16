@@ -7,3 +7,4 @@ class LinkState(Enum):
     OK = "ok"
     WARNING = "warning"
     MISSING = "missing"
+    OFF = "off"

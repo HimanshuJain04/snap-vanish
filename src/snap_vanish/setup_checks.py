@@ -152,6 +152,12 @@ def check_virtual_camera_extension(
     return parse_extension_state(result.stdout)
 
 
+def is_reduce_motion_on(run: Callable[[list[str]], CommandResult | None] = run_command) -> bool:
+    """macOS's Accessibility > Display > Reduce motion setting; False when it cannot be read."""
+    result = run(["defaults", "read", "com.apple.universalaccess", "reduceMotion"])
+    return result is not None and result.exit_code == SUCCESS_EXIT and result.stdout.strip() == "1"
+
+
 def check_obs_running(
     run: Callable[[list[str]], CommandResult | None] = run_command,
 ) -> CheckResult:
