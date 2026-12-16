@@ -21,3 +21,5 @@ LabeledSlider 1.0 LabeledSlider.qml
 SettingsSection 1.0 SettingsSection.qml
 BackgroundsPage 1.0 BackgroundsPage.qml
 SettingsPage 1.0 SettingsPage.qml
+FocusScroller 1.0 FocusScroller.qml
+AddPictureTile 1.0 AddPictureTile.qml

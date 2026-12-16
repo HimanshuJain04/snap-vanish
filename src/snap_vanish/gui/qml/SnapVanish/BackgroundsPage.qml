@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import QtCore
 
 Item {
     id: page
@@ -20,19 +21,44 @@ Item {
         preferences.importPictures(editingProfile, urls.map((url) => url.toString()))
     }
 
+    function isPictureUrl(url) {
+        return /\.(png|jpe?g)$/i.test(url.toString())
+    }
+
+    function dropMessage(urls) {
+        if (!urls.every(isPictureUrl))
+            return "Only PNG and JPEG pictures can be added"
+        if (urls.length > 1)
+            return `Drop to add ${urls.length} pictures, the last one for ${editingTitle}`
+        return `Drop to add and use for ${editingTitle}`
+    }
+
     FileDialog {
         id: fileDialog
         title: "Add pictures"
         fileMode: FileDialog.OpenFiles
+        currentFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
         nameFilters: ["Pictures (*.png *.jpg *.jpeg)"]
         onAccepted: page.importUrls(selectedFiles)
     }
 
     DropArea {
         id: dropArea
+        property var draggedUrls: []
+        readonly property bool isAcceptable: draggedUrls.length > 0 && draggedUrls.every(page.isPictureUrl)
         anchors.fill: parent
         keys: ["text/uri-list"]
-        onDropped: (drop) => page.importUrls(drop.urls)
+        onEntered: (drag) => { draggedUrls = drag.urls }
+        onExited: draggedUrls = []
+        onDropped: (drop) => {
+            draggedUrls = []
+            page.importUrls(drop.urls)
+        }
+    }
+
+    FocusScroller {
+        flickable: scroller.contentItem
+        window: page.Window.window
     }
 
     ColumnLayout {
@@ -60,7 +86,7 @@ Item {
 
         ChoiceChips {
             Layout.fillWidth: true
-            label: "Use for"
+            label: "Background for"
             options: page.bridge.profiles
             current: page.editingProfile
             onChosen: (profile) => page.editingProfile = profile
@@ -85,6 +111,10 @@ Item {
                 width: scroller.availableWidth
                 spacing: Theme.thumbnailGap
 
+                AddPictureTile {
+                    onClicked: fileDialog.open()
+                }
+
                 Repeater {
                     model: page.preferences.pictures
 
@@ -107,13 +137,13 @@ Item {
         anchors.margins: Theme.spacing
         visible: dropArea.containsDrag
         radius: Theme.radiusLarge
-        color: Theme.accentSoft
-        border.color: Theme.accent
+        color: dropArea.isAcceptable ? Theme.accentSoft : Theme.tint(Theme.danger, Theme.tintAlpha)
+        border.color: dropArea.isAcceptable ? Theme.accent : Theme.danger
         border.width: Theme.dropOutlineWidth
 
         Text {
             anchors.centerIn: parent
-            text: `Drop to use for ${page.editingTitle}`
+            text: page.dropMessage(dropArea.draggedUrls)
             color: Theme.text
             font.pixelSize: Theme.overlayTitleSize
             font.weight: Font.DemiBold

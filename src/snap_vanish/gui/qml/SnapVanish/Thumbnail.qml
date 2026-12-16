@@ -18,6 +18,17 @@ AbstractButton {
     Accessible.role: Accessible.RadioButton
     Accessible.checkable: true
     Accessible.checked: isSelected
+    Accessible.description: isRemovable ? "Press Delete to remove" : ""
+    ToolTip.visible: hovered && caption.truncated
+    ToolTip.delay: Theme.tooltipDelay
+    ToolTip.text: text
+    Keys.onPressed: (event) => {
+        const isRemoveKey = event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace
+        if (isRemoveKey && isRemovable) {
+            removeRequested()
+            event.accepted = true
+        }
+    }
 
     function borderColor() {
         if (isSelected)
@@ -43,15 +54,15 @@ AbstractButton {
                 id: picture
                 anchors.fill: parent
                 source: tile.source
-                sourceSize.width: Theme.thumbnailWidth * 2
+                sourceSize.width: Theme.thumbnailWidth * Theme.thumbnailSourceScale
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 layer.enabled: true
                 layer.effect: MultiEffect {
                     maskEnabled: true
                     maskSource: mask
-                    maskThresholdMin: 0.5
-                    maskSpreadAtMin: 1.0
+                    maskThresholdMin: Theme.maskThreshold
+                    maskSpreadAtMin: Theme.maskSpread
                 }
             }
 
@@ -61,6 +72,20 @@ AbstractButton {
                 layer.enabled: true
                 visible: false
                 Rectangle { anchors.fill: parent; radius: Theme.radiusMedium }
+            }
+
+            BusyIndicator {
+                anchors.centerIn: parent
+                running: picture.status === Image.Loading
+                visible: running
+            }
+
+            Text {
+                anchors.centerIn: parent
+                visible: picture.status === Image.Error
+                text: "Can't open this picture"
+                color: Theme.mutedText
+                font.pixelSize: Theme.labelSize
             }
 
             Rectangle {
@@ -95,14 +120,14 @@ AbstractButton {
 
             AbstractButton {
                 id: removeButton
-                visible: tile.isRemovable && (tile.hovered || hovered || visualFocus || tile.visualFocus)
+                visible: tile.isRemovable && (tile.hovered || hovered)
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: Theme.spacingSmall
                 width: Theme.thumbnailBadgeSize
                 height: Theme.thumbnailBadgeSize
                 hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
+                focusPolicy: Qt.NoFocus
                 Accessible.name: `Remove ${tile.text}`
                 onClicked: tile.removeRequested()
 
@@ -110,10 +135,9 @@ AbstractButton {
                     radius: width / 2
                     color: removeButton.hovered ? Theme.danger : Theme.scrim
                     Behavior on color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
-                    FocusRing { visible: removeButton.visualFocus; cornerRadius: parent.radius }
                 }
                 contentItem: Text {
-                    text: Theme.stateGlyphs["missing"]
+                    text: Theme.removeGlyph
                     color: Theme.text
                     font.pixelSize: Theme.bodySize
                     font.weight: Font.Bold

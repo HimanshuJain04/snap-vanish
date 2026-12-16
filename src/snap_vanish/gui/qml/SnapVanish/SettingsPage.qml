@@ -10,7 +10,7 @@ Item {
     readonly property var limits: preferences.limits
     readonly property var resolutionOptions: [
         { "value": 720, "title": "720p" },
-        { "value": 1080, "title": "1080p, sharper but slower" }
+        { "value": 1080, "title": "1080p" }
     ]
     readonly property var timingSliders: [
         { "key": "dissolveSeconds", "title": "Dissolve", "caption": "How long you take to turn to dust." },
@@ -27,6 +27,11 @@ Item {
         font.pixelSize: Theme.titleSize
         font.weight: Font.Bold
         Accessible.role: Accessible.Heading
+    }
+
+    FocusScroller {
+        flickable: scroller.contentItem
+        window: page.Window.window
     }
 
     ScrollView {
@@ -54,6 +59,15 @@ Item {
                 }
                 Text {
                     Layout.fillWidth: true
+                    visible: page.preferences.cameraOptions.length > 0
+                        && !page.preferences.cameraOptions.some((option) => option.value === page.settings.cameraIndex)
+                    text: "The camera you picked last time isn't connected. Pick one above."
+                    color: Theme.warning
+                    font.pixelSize: Theme.bodySize
+                    wrapMode: Text.Wrap
+                }
+                Text {
+                    Layout.fillWidth: true
                     visible: page.preferences.cameraOptions.length === 0
                     text: "No camera found. Plug one in, then reopen snap-vanish."
                     color: Theme.mutedText
@@ -71,6 +85,13 @@ Item {
                     options: page.resolutionOptions
                     current: page.settings.height
                     onChosen: (height) => page.preferences.updateSetting("height", height)
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "1080p looks sharper but uses more processing, so older Macs may drop frames. Changing it restarts the camera for a moment."
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.captionSize
+                    wrapMode: Text.Wrap
                 }
             }
 
@@ -100,6 +121,9 @@ Item {
                 title: "Starting up"
 
                 ToggleSwitch {
+                    Layout.fillWidth: true
+                    isFormRow: true
+                    caption: "Starts sending to your meeting app as soon as snap-vanish opens."
                     text: "Send to meetings when snap-vanish opens"
                     isOn: page.settings.sendOnLaunch
                     onClicked: page.preferences.updateSetting("sendOnLaunch", !isOn)

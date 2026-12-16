@@ -92,6 +92,7 @@ Item {
                 id: chips
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: -labelBlockHeight / 2
                 label: "Meeting app"
                 options: page.bridge.profiles
                 current: page.status.profile || ""
