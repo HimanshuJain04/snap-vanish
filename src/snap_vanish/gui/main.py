@@ -48,7 +48,10 @@ LOG_BACKUP_COUNT = 3
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 WORKER_STOP_SECONDS = 2.0
 FAKE_CAMERA_FPS = 30
-CONFIG_FALLBACK_NOTE = "snap-vanish is using the default settings until this is fixed."
+CONFIG_FALLBACK_NOTE = (
+    "snap-vanish is using the default settings until this is fixed. Changing a setting here "
+    "replaces that file."
+)
 
 
 class StillPictureCapture:
@@ -157,6 +160,7 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
             return EXIT_SETUP_FAILED
         worker.start()
         exit_code = application.exec()
+        preferences.finishRemoval()
         close_window(qml_engine)
         if not worker.stop(WORKER_STOP_SECONDS):
             logger.error(

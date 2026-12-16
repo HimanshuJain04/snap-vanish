@@ -1,21 +1,37 @@
+import logging
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Protocol, TypeGuard
+from typing import Any, Protocol
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtMultimedia import QMediaDevices
 
-from snap_vanish.backgrounds import display_name, import_picture, list_pictures, remove_picture
+from snap_vanish.backgrounds import (
+    UNREADABLE_PICTURE_MESSAGE,
+    display_name,
+    import_picture,
+    is_library_picture,
+    list_pictures,
+    remove_picture,
+)
 from snap_vanish.compositing import (
     BACKGROUNDS_DIRECTORY,
     BUNDLED_BACKGROUND_PATH,
     default_background_path,
 )
 from snap_vanish.errors import SetupError
-from snap_vanish.settings import MILLISECONDS_PER_SECOND, PROFILE_NAMES, Settings, save_settings
-from snap_vanish.timeline import EffectTimings
+from snap_vanish.settings import (
+    MILLISECONDS_PER_SECOND,
+    PROFILE_NAMES,
+    PROFILE_TITLES,
+    Settings,
+    is_number,
+    save_settings,
+)
 from snap_vanish.virtual_camera import OBS_VIRTUAL_CAMERA_NAME
+
+logger = logging.getLogger(__name__)
 
 SECONDS_STEP = 0.1
 SECONDS_LIMITS = {
@@ -30,6 +46,8 @@ TIMING_FIELDS = {
 }
 WIDTH_BY_HEIGHT = {720: 1280, 1080: 1920}
 BUNDLED_PICTURE_NAME = "Clouds"
+LOCAL_DEFAULT_PICTURE_NAME = "Default"
+UNKNOWN_PICTURE_MESSAGE = "That picture is not in your library. Add it first."
 
 
 class SettingsCommands(Protocol):
@@ -45,12 +63,17 @@ def url_of(path: Path) -> str:
     return QUrl.fromLocalFile(str(path)).toString()
 
 
-def path_of(url: str) -> Path:
-    return Path(QUrl(url).toLocalFile())
+def path_of(url: str) -> Path | None:
+    """The local file behind `url`, or None for a web link or other non-file address."""
+    local = QUrl(url).toLocalFile()
+    return Path(local) if local else None
 
 
-def is_number(value: object) -> TypeGuard[int | float]:
-    return isinstance(value, int | float) and not isinstance(value, bool)
+def joined_titles(profiles: list[str]) -> str:
+    titles = [PROFILE_TITLES[name] for name in profiles]
+    if len(titles) == 1:
+        return titles[0]
+    return f"{', '.join(titles[:-1])} and {titles[-1]}"
 
 
 class Preferences(QObject):
@@ -58,7 +81,7 @@ class Preferences(QObject):
 
     settingsChanged = Signal()
     picturesChanged = Signal()
-    toast = Signal(str)
+    toast = Signal(str, bool)
 
     def __init__(
         self,
@@ -67,6 +90,7 @@ class Preferences(QObject):
         save: Callable[[Settings], None] = save_settings,
         library: Path = BACKGROUNDS_DIRECTORY,
         camera_names: Callable[[], list[str]] = list_camera_names,
+        default_picture: Callable[[], Path] = default_background_path,
     ) -> None:
         super().__init__()
         self._engine = engine
@@ -74,50 +98,103 @@ class Preferences(QObject):
         self._save = save
         self._library = library
         self._camera_names = camera_names()
+        self._default_picture = default_picture
+        self._pending_removal: Path | None = None
+        self._settings_before_removal: Settings | None = None
 
     @Slot(str, list)
     def importPictures(self, profile: str, urls: list[str]) -> None:
         imported: Path | None = None
+        failed: list[str] = []
         for url in urls:
+            source = path_of(url)
+            if source is None:
+                failed.append(url)
+                continue
             try:
-                imported = import_picture(path_of(url), self._library)
+                imported = import_picture(source, self._library)
             except SetupError as error:
-                self.toast.emit(str(error))
+                logger.info("%s", error)
+                failed.append(source.name)
         self.picturesChanged.emit()
+        if failed:
+            self.toast.emit(
+                f"Couldn't add {len(failed)} of {len(urls)} pictures: {', '.join(failed)}. "
+                f"{UNREADABLE_PICTURE_MESSAGE}.",
+                False,
+            )
         if imported is not None:
             self._commit(self._with_background(profile, imported))
 
     @Slot(str)
     def removePicture(self, url: str) -> None:
         picture = path_of(url)
+        if picture is None or not is_library_picture(picture, self._library):
+            self.toast.emit("Only pictures you added can be removed.", False)
+            return
+        self.finishRemoval()
+        users = [name for name, path in self._settings.backgrounds.items() if path == picture]
+        before = self._settings
+        remaining = {name: path for name, path in before.backgrounds.items() if path != picture}
+        if users and not self._commit(replace(before, backgrounds=remaining)):
+            return
+        self._pending_removal = picture
+        self._settings_before_removal = before
+        self.picturesChanged.emit()
+        self.toast.emit(self._removal_message(picture, users), True)
+
+    @Slot()
+    def undoRemoval(self) -> None:
+        if self._pending_removal is None or self._settings_before_removal is None:
+            return
+        if self._commit(self._settings_before_removal):
+            self._pending_removal = None
+            self._settings_before_removal = None
+            self.picturesChanged.emit()
+
+    @Slot()
+    def finishRemoval(self) -> None:
+        picture, self._pending_removal = self._pending_removal, None
+        self._settings_before_removal = None
+        if picture is None:
+            return
         try:
             remove_picture(picture, self._library)
         except SetupError as error:
-            self.toast.emit(str(error))
-            return
-        self.picturesChanged.emit()
-        remaining = {
-            name: path for name, path in self._settings.backgrounds.items() if path != picture
-        }
-        if remaining != dict(self._settings.backgrounds):
-            self._commit(replace(self._settings, backgrounds=remaining))
+            self.toast.emit(str(error), False)
 
     @Slot(str, str)
     def setBackground(self, profile: str, url: str) -> None:
-        self._commit(self._with_background(profile, path_of(url)))
+        picture = path_of(url)
+        is_default = picture in (self._default_picture(), BUNDLED_BACKGROUND_PATH)
+        if picture is None or not (is_default or is_library_picture(picture, self._library)):
+            self.toast.emit(UNKNOWN_PICTURE_MESSAGE, False)
+            return
+        self._commit(self._with_background(profile, picture))
 
     @Slot(str, "QVariant")
     def updateSetting(self, key: str, value: object) -> None:
         try:
             updated = self._settings_with(key, value)
         except ValueError as error:
-            self.toast.emit(str(error))
+            self.toast.emit(str(error), False)
             return
         self._commit(updated)
 
+    def _removal_message(self, picture: Path, users: list[str]) -> str:
+        removed = f"Removed {display_name(picture)}."
+        if not users:
+            return removed
+        return f"{removed} {joined_titles(users)} now uses {self._default_picture_name()}."
+
+    def _default_picture_name(self) -> str:
+        if self._default_picture() == BUNDLED_BACKGROUND_PATH:
+            return BUNDLED_PICTURE_NAME
+        return LOCAL_DEFAULT_PICTURE_NAME
+
     def _with_background(self, profile: str, picture: Path) -> Settings:
         backgrounds = dict(self._settings.backgrounds)
-        if picture == BUNDLED_BACKGROUND_PATH:
+        if picture in (self._default_picture(), BUNDLED_BACKGROUND_PATH):
             backgrounds.pop(profile, None)
         else:
             backgrounds[profile] = picture
@@ -133,8 +210,8 @@ class Preferences(QObject):
             return replace(self._settings, width=WIDTH_BY_HEIGHT[height], height=height)
         if key == "cameraIndex":
             camera_indexes = [option["value"] for option in self._get_camera_options()]
-            if not is_number(value) or int(value) not in camera_indexes:
-                raise ValueError(f"There is no camera number {value}")
+            if not is_number(value) or value not in camera_indexes:
+                raise ValueError("That camera is no longer connected.")
             return replace(self._settings, camera_index=int(value))
         if key == "sendOnLaunch":
             if not isinstance(value, bool):
@@ -150,18 +227,21 @@ class Preferences(QObject):
         timings = replace(self._settings.timings, **{TIMING_FIELDS[key]: milliseconds})
         return replace(self._settings, timings=timings)
 
-    def _commit(self, settings: Settings) -> None:
+    def _commit(self, settings: Settings) -> bool:
+        """Save, then apply; False with a toast and the old settings kept when saving fails."""
         try:
             self._save(settings)
         except SetupError as error:
-            self.toast.emit(str(error))
-            return
+            logger.warning("%s", error)
+            self.toast.emit("Couldn't save your settings. The log has the details.", False)
+            return False
         self._settings = settings
         self._engine.apply_settings(settings)
         self.settingsChanged.emit()
+        return True
 
     def _get_settings(self) -> dict[str, Any]:
-        timings: EffectTimings = self._settings.timings
+        timings = self._settings.timings
         return {
             "cameraIndex": self._settings.camera_index,
             "height": self._settings.height,
@@ -172,20 +252,21 @@ class Preferences(QObject):
         }
 
     def _get_pictures(self) -> list[dict[str, Any]]:
-        bundled = {
-            "url": url_of(BUNDLED_BACKGROUND_PATH),
-            "name": BUNDLED_PICTURE_NAME,
+        default = {
+            "url": url_of(self._default_picture()),
+            "name": self._default_picture_name(),
             "isRemovable": False,
         }
         imported = [
             {"url": url_of(path), "name": display_name(path), "isRemovable": True}
             for path in list_pictures(self._library)
+            if path != self._pending_removal
         ]
-        return [bundled, *imported]
+        return [default, *imported]
 
     def _get_background_by_profile(self) -> dict[str, str]:
         return {
-            name: url_of(self._settings.backgrounds.get(name) or default_background_path())
+            name: url_of(self._settings.backgrounds.get(name) or self._default_picture())
             for name in PROFILE_NAMES
         }
 

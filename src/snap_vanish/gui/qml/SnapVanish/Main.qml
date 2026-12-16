@@ -88,13 +88,17 @@ ApplicationWindow {
                 pageIndex: window.setupPage
                 PlaceholderPage { anchors.fill: parent; title: "Setup" }
             }
+
+            Toast {
+                id: toast
+                onUndoRequested: window.preferences.undoRemoval()
+                onDismissed: (wasUndoable) => { if (wasUndoable) window.preferences.finishRemoval() }
+            }
         }
     }
 
-    Toast { id: toast }
-
     Connections {
         target: window.preferences
-        function onToast(message) { toast.show(message) }
+        function onToast(message, canUndo) { toast.show(message, canUndo) }
     }
 }

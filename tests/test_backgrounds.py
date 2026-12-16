@@ -11,6 +11,7 @@ from snap_vanish.backgrounds import (
     list_pictures,
     remove_picture,
 )
+from snap_vanish.compositing import LOCAL_BACKGROUND_PATH
 from snap_vanish.errors import SetupError
 
 
@@ -97,6 +98,47 @@ def test_remove_refuses_paths_outside_library(tmp_path: Path) -> None:
     library.mkdir()
     outside = write_picture(tmp_path / "keep.png")
 
-    with pytest.raises(SetupError, match="library"):
+    with pytest.raises(SetupError, match="pictures you added"):
         remove_picture(library / ".." / "keep.png", library)
     assert outside.exists()
+
+
+def test_list_leaves_out_the_local_default_picture(tmp_path: Path) -> None:
+    library = tmp_path / "library"
+    write_picture(library / LOCAL_BACKGROUND_PATH.name)
+    imported = write_picture(library / "beach-1a2b3c4d.png")
+
+    assert list_pictures(library) == [imported]
+
+
+def test_list_skips_a_broken_link(tmp_path: Path) -> None:
+    library = tmp_path / "library"
+    library.mkdir()
+    (library / "gone.png").symlink_to(tmp_path / "missing.png")
+
+    assert list_pictures(library) == []
+
+
+def test_failed_copy_leaves_no_file_that_a_later_import_would_trust(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = write_picture(tmp_path / "beach.png")
+    library = tmp_path / "library"
+
+    def copy_half(source_path: object, target_path: object) -> None:
+        Path(str(target_path)).write_bytes(b"\x89PNG half")
+        raise OSError("disk full")
+
+    monkeypatch.setattr("snap_vanish.backgrounds.shutil.copyfile", copy_half)
+
+    with pytest.raises(SetupError, match="beach.png"):
+        import_picture(source, library)
+    assert list(library.iterdir()) == []
+
+
+def test_import_checks_the_file_header_not_its_name(tmp_path: Path) -> None:
+    source = tmp_path / "holiday.jpg"
+    source.write_bytes(b"%PDF-1.7 not a picture")
+
+    with pytest.raises(SetupError, match=UNREADABLE_PICTURE_MESSAGE):
+        import_picture(source, tmp_path / "library")

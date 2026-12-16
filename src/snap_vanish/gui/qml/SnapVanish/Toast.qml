@@ -1,23 +1,37 @@
 import QtQuick
+import QtQuick.Controls
 
 Rectangle {
     id: toast
 
     property string message
+    property bool canUndo: false
+    signal undoRequested()
+    signal dismissed(bool wasUndoable)
 
-    function show(text) {
+    function show(text, isUndoable) {
+        if (hideTimer.running)
+            dismissed(canUndo)
         message = text
+        canUndo = isUndoable
+        hideTimer.interval = Theme.toastVisibleMilliseconds + text.length * Theme.toastMillisecondsPerCharacter
         hideTimer.restart()
+        Accessible.announce(text)
+    }
+
+    function close() {
+        hideTimer.stop()
+        dismissed(canUndo)
     }
 
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
     anchors.bottomMargin: Theme.toastMargin
-    width: Math.min(label.implicitWidth + Theme.bannerPadding * 2, parent.width - Theme.toastMargin * 2)
-    height: label.implicitHeight + Theme.bannerVerticalPadding * 2
+    width: Math.min(row.implicitWidth + Theme.bannerPadding * 2, parent.width - Theme.toastMargin * 2)
+    height: row.implicitHeight + Theme.bannerVerticalPadding * 2
     radius: Theme.radiusMedium
     color: Theme.raised
-    border.color: Theme.tint(Theme.danger, Theme.tintBorderAlpha)
+    border.color: canUndo ? Theme.border : Theme.tint(Theme.danger, Theme.tintBorderAlpha)
     border.width: Theme.borderWidth
     opacity: hideTimer.running ? 1 : 0
     visible: opacity > 0
@@ -28,16 +42,46 @@ Rectangle {
     Timer {
         id: hideTimer
         interval: Theme.toastVisibleMilliseconds
+        onTriggered: toast.dismissed(toast.canUndo)
     }
 
-    Text {
-        id: label
+    HoverHandler {
+        onHoveredChanged: {
+            if (hovered)
+                hideTimer.stop()
+            else if (toast.visible)
+                hideTimer.restart()
+        }
+    }
+
+    Row {
+        id: row
         anchors.centerIn: parent
-        width: Math.min(implicitWidth, toast.parent.width - Theme.toastMargin * 2 - Theme.bannerPadding * 2)
-        text: toast.message
-        color: Theme.text
-        font.pixelSize: Theme.bodySize
-        wrapMode: Text.Wrap
-        horizontalAlignment: Text.AlignHCenter
+        spacing: Theme.spacing
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, Theme.overlayMaximumWidth)
+            text: toast.message
+            color: Theme.text
+            font.pixelSize: Theme.bodySize
+            wrapMode: Text.Wrap
+        }
+        SecondaryButton {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: toast.canUndo
+            text: "Undo"
+            onClicked: {
+                hideTimer.stop()
+                toast.canUndo = false
+                toast.undoRequested()
+            }
+        }
+        SecondaryButton {
+            anchors.verticalCenter: parent.verticalCenter
+            text: Theme.removeGlyph
+            Accessible.name: "Dismiss"
+            onClicked: toast.close()
+        }
     }
 }

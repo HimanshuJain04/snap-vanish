@@ -28,14 +28,22 @@ class Harness:
         self.engine = RecordingEngine()
         self.library = tmp_path / "library"
         self.toasts: list[str] = []
+        self.undoable_toasts: list[str] = []
+        self.default_picture = BUNDLED_BACKGROUND_PATH
         self.preferences = Preferences(
             self.engine,
             settings or Settings(),
             save=self.save,
             library=self.library,
             camera_names=lambda: ["FaceTime HD Camera", "Desk View"],
+            default_picture=lambda: self.default_picture,
         )
-        self.preferences.toast.connect(self.toasts.append)
+        self.preferences.toast.connect(self.record_toast)
+
+    def record_toast(self, message: str, can_undo: bool) -> None:
+        self.toasts.append(message)
+        if can_undo:
+            self.undoable_toasts.append(message)
 
     def save(self, settings: Settings) -> None:
         if self.is_save_failing:
@@ -93,7 +101,8 @@ def test_import_bad_file_toasts_and_saves_nothing(
 
 def test_set_background_saves_and_applies(qt_application: QGuiApplication, tmp_path: Path) -> None:
     harness = Harness(tmp_path)
-    picture = write_picture(tmp_path / "office.png")
+    harness.library.mkdir()
+    picture = write_picture(harness.library / "office-1a2b3c4d.png")
 
     harness.preferences.setBackground("teams", url_of(picture))
 
@@ -112,7 +121,7 @@ def test_choosing_the_clouds_returns_the_profile_to_the_default(
     assert harness.saved[-1].backgrounds == {}
 
 
-def test_remove_used_picture_clears_profile(
+def test_remove_hides_the_picture_and_deletes_it_only_when_finished(
     qt_application: QGuiApplication, tmp_path: Path
 ) -> None:
     harness = Harness(tmp_path)
@@ -122,8 +131,104 @@ def test_remove_used_picture_clears_profile(
 
     harness.preferences.removePicture(url_of(imported))
 
-    assert not imported.exists()
     assert harness.saved[-1].backgrounds == {}
+    assert imported.exists()
+    assert len(harness.preferences.property("pictures")) == 1
+    assert harness.undoable_toasts == ["Removed beach. Zoom now uses Clouds."]
+
+    harness.preferences.finishRemoval()
+
+    assert not imported.exists()
+
+
+def test_undo_brings_the_picture_back_for_its_profiles(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    source = write_picture(tmp_path / "beach.png")
+    harness.preferences.importPictures("zoom", [url_of(source)])
+    imported = harness.saved[-1].backgrounds["zoom"]
+    harness.preferences.removePicture(url_of(imported))
+
+    harness.preferences.undoRemoval()
+    harness.preferences.finishRemoval()
+
+    assert imported.exists()
+    assert harness.saved[-1].backgrounds == {"zoom": imported}
+    assert len(harness.preferences.property("pictures")) == 2
+
+
+def test_remove_keeps_the_file_when_saving_fails(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    source = write_picture(tmp_path / "beach.png")
+    harness.preferences.importPictures("zoom", [url_of(source)])
+    imported = harness.saved[-1].backgrounds["zoom"]
+    harness.is_save_failing = True
+
+    harness.preferences.removePicture(url_of(imported))
+    harness.preferences.finishRemoval()
+
+    assert imported.exists()
+    assert len(harness.preferences.property("pictures")) == 2
+
+
+def test_local_default_picture_is_the_first_tile_and_picking_it_clears_the_profile(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    office = write_picture(tmp_path / "office.png")
+    local_default = write_picture(tmp_path / "default.png")
+    harness = Harness(tmp_path, Settings(backgrounds={"teams": office}))
+    harness.default_picture = local_default
+
+    harness.preferences.setBackground("teams", url_of(local_default))
+
+    first = harness.preferences.property("pictures")[0]
+    assert first == {"url": url_of(local_default), "name": "Default", "isRemovable": False}
+    assert harness.saved[-1].backgrounds == {}
+    assert harness.preferences.property("backgroundByProfile")["teams"] == url_of(local_default)
+
+
+def test_set_background_refuses_a_picture_outside_the_library(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    stray = write_picture(tmp_path / "stray.png")
+
+    harness.preferences.setBackground("meet", url_of(stray))
+
+    assert harness.saved == []
+    assert harness.toasts
+
+
+def test_mixed_import_adds_the_good_files_and_reports_the_rest_once(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    good = write_picture(tmp_path / "beach.png")
+    bad = tmp_path / "photo.heic"
+    bad.write_bytes(b"heic")
+    other_bad = tmp_path / "notes.pdf"
+    other_bad.write_bytes(b"%PDF")
+
+    harness.preferences.importPictures("meet", [url_of(bad), url_of(good), url_of(other_bad)])
+
+    assert harness.saved[-1].backgrounds["meet"].name.startswith("beach-")
+    assert harness.toasts == [
+        "Couldn't add 2 of 3 pictures: photo.heic, notes.pdf. Use a PNG or JPEG picture."
+    ]
+
+
+def test_dropped_web_link_is_reported_by_its_address(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+
+    harness.preferences.importPictures("meet", ["https://example.com/sky.png"])
+
+    assert harness.saved == []
+    assert "https://example.com/sky.png" in harness.toasts[-1]
 
 
 def test_remove_bundled_picture_is_refused(qt_application: QGuiApplication, tmp_path: Path) -> None:
@@ -165,6 +270,7 @@ def test_update_setting_saves_and_applies(
         ("dissolveSeconds", 60),
         ("height", 480),
         ("cameraIndex", 7),
+        ("cameraIndex", 0.5),
         ("sendOnLaunch", "yes"),
         ("unknown", 1),
     ],
@@ -191,7 +297,7 @@ def test_failed_save_toasts_and_keeps_the_old_settings(
 
     assert harness.engine.applied == []
     assert harness.preferences.property("settings")["goneSeconds"] == 5
-    assert "disk full" in harness.toasts[-1]
+    assert "Couldn't save" in harness.toasts[-1]
 
 
 def test_camera_names_and_limits_reach_qml(qt_application: QGuiApplication, tmp_path: Path) -> None:
@@ -224,6 +330,7 @@ def test_obs_virtual_camera_is_not_offered_as_an_input(
         save=lambda settings: None,
         library=tmp_path,
         camera_names=lambda: ["MacBook Camera", "OBS Virtual Camera", "Desk Camera"],
+        default_picture=lambda: BUNDLED_BACKGROUND_PATH,
     )
 
     assert preferences.property("cameraOptions") == [
