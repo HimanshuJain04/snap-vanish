@@ -7,15 +7,15 @@ from typing import Any
 
 from snap_vanish.camera import DEFAULT_HEIGHT, DEFAULT_WIDTH
 from snap_vanish.errors import SetupError
-from snap_vanish.paths import PROJECT_ROOT
+from snap_vanish.paths import DATA_DIRECTORY
 from snap_vanish.session import DEFAULT_CAMERA_INDEX
 from snap_vanish.timeline import EffectTimings
 
 logger = logging.getLogger(__name__)
 
 PROFILE_NAMES = ("meet", "teams", "discord", "zoom")
-CONFIG_PATH = PROJECT_ROOT / "config.toml"
-LAST_PROFILE_PATH = PROJECT_ROOT / "last_profile"
+CONFIG_PATH = DATA_DIRECTORY / "config.toml"
+LAST_PROFILE_PATH = DATA_DIRECTORY / "last_profile"
 TOP_LEVEL_KEYS = frozenset(
     {"gone_seconds", "dissolve_seconds", "active_profile", "camera", "profiles"}
 )
