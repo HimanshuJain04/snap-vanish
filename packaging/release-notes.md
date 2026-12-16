@@ -1,4 +1,4 @@
-Download `snap-vanish.dmg` below. It runs on Macs with Apple Silicon (M1 or later) and macOS 13 or newer.
+Download `snap-vanish.dmg` below. It runs on Macs with Apple Silicon (M1 or later) and macOS 15 or newer. It has been tested on macOS 26.
 
 ## Install
 

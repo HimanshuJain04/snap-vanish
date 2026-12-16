@@ -5,7 +5,7 @@ Snap your fingers and your cutout breaks into drifting dust. The background show
 
 ## Download the app
 
-Get `snap-vanish.dmg` from the [latest release](https://github.com/HimanshuJain04/snap-vanish/releases/latest). It needs a Mac with Apple Silicon and macOS 13 or newer.
+Get `snap-vanish.dmg` from the [latest release](https://github.com/HimanshuJain04/snap-vanish/releases/latest). It needs a Mac with Apple Silicon and macOS 15 or newer, and has been tested on macOS 26.
 
 1. Open the `.dmg` and drag snap-vanish onto Applications.
 2. Open snap-vanish. macOS blocks it the first time because it is not signed by Apple. Open System Settings > Privacy & Security, scroll to the message about snap-vanish, and click Open Anyway.
