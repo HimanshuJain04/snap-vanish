@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QImageReader
 from PySide6.QtMultimedia import QMediaDevices
 
 from snap_vanish.backgrounds import (
@@ -48,6 +49,7 @@ WIDTH_BY_HEIGHT = {720: 1280, 1080: 1920}
 BUNDLED_PICTURE_NAME = "Clouds"
 LOCAL_DEFAULT_PICTURE_NAME = "Default"
 UNKNOWN_PICTURE_MESSAGE = "That picture is not in your library. Add it first."
+READABLE_FORMATS = frozenset({b"png", b"jpeg"})
 
 
 class SettingsCommands(Protocol):
@@ -67,6 +69,13 @@ def path_of(url: str) -> Path | None:
     """The local file behind `url`, or None for a web link or other non-file address."""
     local = QUrl(url).toLocalFile()
     return Path(local) if local else None
+
+
+def is_readable_picture(path: Path) -> bool:
+    """True when Qt can read a PNG or JPEG header with a real size from `path`, without decoding."""
+    reader = QImageReader(str(path))
+    reader.setDecideFormatFromContent(True)
+    return bytes(reader.format().data()) in READABLE_FORMATS and reader.size().isValid()
 
 
 def joined_titles(profiles: list[str]) -> str:
@@ -100,29 +109,34 @@ class Preferences(QObject):
         self._camera_names = camera_names()
         self._default_picture = default_picture
         self._pending_removal: Path | None = None
-        self._settings_before_removal: Settings | None = None
+        self._profiles_using_removed: list[str] = []
 
     @Slot(str, list)
     def importPictures(self, profile: str, urls: list[str]) -> None:
         imported: Path | None = None
-        failed: list[str] = []
+        unreadable: list[str] = []
+        errors: list[str] = []
         for url in urls:
             source = path_of(url)
-            if source is None:
-                failed.append(url)
+            if source is None or not is_readable_picture(source):
+                unreadable.append(url if source is None else source.name)
                 continue
             try:
                 imported = import_picture(source, self._library)
             except SetupError as error:
-                logger.info("%s", error)
-                failed.append(source.name)
+                errors.append(str(error))
+        if imported is not None and imported == self._pending_removal:
+            self._pending_removal = None
+            self._profiles_using_removed = []
         self.picturesChanged.emit()
-        if failed:
-            self.toast.emit(
-                f"Couldn't add {len(failed)} of {len(urls)} pictures: {', '.join(failed)}. "
+        if unreadable:
+            errors.insert(
+                0,
+                f"Couldn't add {len(unreadable)} of {len(urls)} pictures: {', '.join(unreadable)}. "
                 f"{UNREADABLE_PICTURE_MESSAGE}.",
-                False,
             )
+        if errors:
+            self.toast.emit(" ".join(errors), False)
         if imported is not None:
             self._commit(self._with_background(profile, imported))
 
@@ -134,33 +148,39 @@ class Preferences(QObject):
             return
         self.finishRemoval()
         users = [name for name, path in self._settings.backgrounds.items() if path == picture]
-        before = self._settings
-        remaining = {name: path for name, path in before.backgrounds.items() if path != picture}
-        if users and not self._commit(replace(before, backgrounds=remaining)):
+        current = self._settings
+        remaining = {name: path for name, path in current.backgrounds.items() if path != picture}
+        if users and not self._commit(replace(current, backgrounds=remaining)):
             return
         self._pending_removal = picture
-        self._settings_before_removal = before
+        self._profiles_using_removed = users
         self.picturesChanged.emit()
         self.toast.emit(self._removal_message(picture, users), True)
 
     @Slot()
     def undoRemoval(self) -> None:
-        if self._pending_removal is None or self._settings_before_removal is None:
+        picture = self._pending_removal
+        if picture is None:
             return
-        if self._commit(self._settings_before_removal):
-            self._pending_removal = None
-            self._settings_before_removal = None
-            self.picturesChanged.emit()
+        users = self._profiles_using_removed
+        if users:
+            restored = dict(self._settings.backgrounds) | dict.fromkeys(users, picture)
+            if not self._commit(replace(self._settings, backgrounds=restored)):
+                return
+        self._pending_removal = None
+        self._profiles_using_removed = []
+        self.picturesChanged.emit()
 
     @Slot()
     def finishRemoval(self) -> None:
         picture, self._pending_removal = self._pending_removal, None
-        self._settings_before_removal = None
+        self._profiles_using_removed = []
         if picture is None:
             return
         try:
             remove_picture(picture, self._library)
         except SetupError as error:
+            self.picturesChanged.emit()
             self.toast.emit(str(error), False)
 
     @Slot(str, str)

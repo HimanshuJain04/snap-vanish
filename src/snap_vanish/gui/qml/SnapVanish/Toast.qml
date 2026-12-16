@@ -6,22 +6,32 @@ Rectangle {
 
     property string message
     property bool canUndo: false
+    property bool isShown: false
+    property bool isPaused: false
     signal undoRequested()
     signal dismissed(bool wasUndoable)
 
     function show(text, isUndoable) {
-        if (hideTimer.running)
-            dismissed(canUndo)
         message = text
         canUndo = isUndoable
         hideTimer.interval = Theme.toastVisibleMilliseconds + text.length * Theme.toastMillisecondsPerCharacter
-        hideTimer.restart()
+        isShown = true
+        if (!isPaused)
+            hideTimer.restart()
         Accessible.announce(text)
     }
 
     function close() {
         hideTimer.stop()
+        isShown = false
         dismissed(canUndo)
+    }
+
+    onIsPausedChanged: {
+        if (isPaused)
+            hideTimer.stop()
+        else if (isShown)
+            hideTimer.restart()
     }
 
     anchors.horizontalCenter: parent.horizontalCenter
@@ -33,7 +43,7 @@ Rectangle {
     color: Theme.raised
     border.color: canUndo ? Theme.border : Theme.tint(Theme.danger, Theme.tintBorderAlpha)
     border.width: Theme.borderWidth
-    opacity: hideTimer.running ? 1 : 0
+    opacity: isShown ? 1 : 0
     visible: opacity > 0
     Accessible.role: Accessible.AlertMessage
     Accessible.name: message
@@ -42,16 +52,11 @@ Rectangle {
     Timer {
         id: hideTimer
         interval: Theme.toastVisibleMilliseconds
-        onTriggered: toast.dismissed(toast.canUndo)
+        onTriggered: toast.close()
     }
 
     HoverHandler {
-        onHoveredChanged: {
-            if (hovered)
-                hideTimer.stop()
-            else if (toast.visible)
-                hideTimer.restart()
-        }
+        onHoveredChanged: toast.isPaused = hovered
     }
 
     Row {
@@ -72,9 +77,9 @@ Rectangle {
             visible: toast.canUndo
             text: "Undo"
             onClicked: {
-                hideTimer.stop()
                 toast.canUndo = false
                 toast.undoRequested()
+                toast.close()
             }
         }
         SecondaryButton {

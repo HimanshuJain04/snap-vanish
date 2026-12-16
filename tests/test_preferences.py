@@ -337,3 +337,68 @@ def test_obs_virtual_camera_is_not_offered_as_an_input(
         {"value": 0, "title": "MacBook Camera"},
         {"value": 2, "title": "Desk Camera"},
     ]
+
+
+def test_undo_restores_only_the_picture_and_keeps_later_changes(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    source = write_picture(tmp_path / "beach.png")
+    harness.preferences.importPictures("zoom", [url_of(source)])
+    imported = harness.saved[-1].backgrounds["zoom"]
+    harness.preferences.removePicture(url_of(imported))
+    harness.preferences.updateSetting("goneSeconds", 8)
+
+    harness.preferences.undoRemoval()
+
+    assert harness.saved[-1].backgrounds == {"zoom": imported}
+    assert harness.saved[-1].timings.gone_ms == 8000
+
+
+def test_reimporting_a_picture_waiting_for_removal_keeps_it(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    source = write_picture(tmp_path / "beach.png")
+    harness.preferences.importPictures("zoom", [url_of(source)])
+    imported = harness.saved[-1].backgrounds["zoom"]
+    harness.preferences.removePicture(url_of(imported))
+
+    harness.preferences.importPictures("meet", [url_of(source)])
+    harness.preferences.finishRemoval()
+
+    assert imported.exists()
+    assert harness.saved[-1].backgrounds["meet"] == imported
+    assert len(harness.preferences.property("pictures")) == 2
+
+
+def test_picture_with_a_valid_header_but_broken_body_is_refused(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    broken = tmp_path / "broken.png"
+    broken.write_bytes(b"\x89PNG\r\n\x1a\n" + b"garbage" * 20)
+
+    harness.preferences.importPictures("meet", [url_of(broken)])
+
+    assert harness.saved == []
+    assert "broken.png" in harness.toasts[-1]
+
+
+def test_a_copy_failure_says_so_instead_of_blaming_the_file_type(
+    qt_application: QGuiApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    harness = Harness(tmp_path)
+    source = write_picture(tmp_path / "beach.png")
+
+    def refuse(source_path: Path, directory: Path) -> Path:
+        raise SetupError(
+            "Couldn't add beach.png. snap-vanish could not write to its picture library."
+        )
+
+    monkeypatch.setattr("snap_vanish.gui.preferences.import_picture", refuse)
+
+    harness.preferences.importPictures("meet", [url_of(source)])
+
+    assert "could not write" in harness.toasts[-1]
+    assert "PNG or JPEG" not in harness.toasts[-1]
