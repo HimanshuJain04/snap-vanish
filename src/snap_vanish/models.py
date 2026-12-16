@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from snap_vanish.errors import SetupError
-from snap_vanish.paths import PROJECT_ROOT
+from snap_vanish.paths import models_directory
 
 logger = logging.getLogger(__name__)
 
-MODELS_DIRECTORY = PROJECT_ROOT / "models"
+MODELS_DIRECTORY = models_directory()
 MODEL_BASE_URL = "https://storage.googleapis.com/mediapipe-models"
 DOWNLOAD_TIMEOUT_SECONDS = 30
 HASH_CHUNK_BYTES = 1024 * 1024

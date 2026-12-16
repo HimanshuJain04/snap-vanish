@@ -3,6 +3,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+from fakes import HEIGHT, WIDTH, LeftHalfSegmenter, StillTracker, camera_image
 from hand_poses import OPEN, make_hand
 
 from snap_vanish import app
@@ -10,13 +11,9 @@ from snap_vanish.app import LiveState, Pipeline, render_frames
 from snap_vanish.camera import Image
 from snap_vanish.compositing import load_background
 from snap_vanish.errors import SetupError
-from snap_vanish.hands import Hand
 from snap_vanish.segment import Mask
 from snap_vanish.session import EXIT_SETUP_FAILED, EXIT_VIRTUAL_CAMERA_LOST, mirror
 from snap_vanish.settings import Settings
-
-WIDTH = 1280
-HEIGHT = 720
 
 
 @pytest.fixture(autouse=True)
@@ -27,18 +24,6 @@ def isolated_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return last_profile
 
 
-class StillTracker:
-    def track(self, frame_bgr: Image, timestamp_ms: int) -> list[Hand]:
-        return [make_hand(OPEN)]
-
-
-class LeftHalfSegmenter:
-    def mask(self, frame_bgr: Image, timestamp_ms: int) -> Mask:
-        mask = np.zeros(frame_bgr.shape[:2], dtype=np.float32)
-        mask[:, : frame_bgr.shape[1] // 2] = 1.0
-        return mask
-
-
 def make_pipeline() -> Pipeline:
     background = np.zeros((HEIGHT, WIDTH, 3), dtype=np.uint8)
     return Pipeline(
@@ -47,12 +32,6 @@ def make_pipeline() -> Pipeline:
         background=background,
         virtual_camera=None,
     )
-
-
-def camera_image() -> Image:
-    image = np.full((HEIGHT, WIDTH, 3), 200, dtype=np.uint8)
-    image[:, : WIDTH // 4] = (10, 20, 30)
-    return image
 
 
 def test_virtual_camera_frame_is_unmirrored_and_has_no_overlay() -> None:

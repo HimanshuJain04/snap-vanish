@@ -1,5 +1,7 @@
 gone_seconds = 5
 dissolve_seconds = 3
+return_seconds = 0.5
+send_on_launch = true
 active_profile = "meet"
 
 [camera]

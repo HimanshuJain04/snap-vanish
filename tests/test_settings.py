@@ -10,6 +10,7 @@ from snap_vanish.settings import (
     choose_profile,
     load_settings,
     save_last_profile,
+    save_settings,
 )
 from snap_vanish.timeline import EffectTimings
 
@@ -81,6 +82,9 @@ zoom = "pictures/beach.png"
         ("dissolve_seconds = inf", "dissolve_seconds"),
         ("[camera]\nwidth = 19200", "width"),
         ("[camera]\nindex = 1000", "index"),
+        ("return_seconds = 0", "return_seconds"),
+        ('send_on_launch = "yes"', "send_on_launch"),
+        ("send_on_launch = 1", "send_on_launch"),
     ],
 )
 def test_bad_config_names_the_problem(tmp_path: Path, text: str, message: str) -> None:
@@ -133,3 +137,82 @@ def test_unreadable_last_profile_is_ignored(tmp_path: Path) -> None:
     last_profile.write_bytes(b"\xff\xfe")
 
     assert choose_profile(None, Settings(active_profile="zoom"), last_profile) == "zoom"
+
+
+def test_save_then_load_round_trips(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    original = Settings(
+        timings=EffectTimings(dissolve_ms=2500, gone_ms=7000, return_ms=800),
+        camera_index=2,
+        width=1920,
+        height=1080,
+        backgrounds={"meet": tmp_path / "office.png", "zoom": tmp_path / "beach.jpg"},
+        active_profile="zoom",
+        should_send_on_launch=False,
+    )
+
+    save_settings(original, path)
+
+    assert load_settings(path) == original
+
+
+def test_return_seconds_sets_return_ms(tmp_path: Path) -> None:
+    path = write_config(tmp_path, "return_seconds = 0.8")
+
+    assert load_settings(path).timings.return_ms == 800
+
+
+def test_send_on_launch_defaults_to_on(tmp_path: Path) -> None:
+    assert load_settings(tmp_path / "config.toml").should_send_on_launch is True
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        Settings(timings=EffectTimings(return_ms=50)),
+        Settings(width=5000),
+        Settings(camera_index=100),
+        Settings(active_profile="skype"),
+    ],
+)
+def test_save_refuses_settings_the_next_launch_would_reject(
+    tmp_path: Path, settings: Settings
+) -> None:
+    path = write_config(tmp_path, "gone_seconds = 4\n")
+
+    with pytest.raises(SetupError, match="config.toml"):
+        save_settings(settings, path)
+    assert path.read_text(encoding="utf-8") == "gone_seconds = 4\n"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_save_creates_the_data_folder(tmp_path: Path) -> None:
+    path = tmp_path / "Application Support" / "snap-vanish" / "config.toml"
+
+    save_settings(Settings(), path)
+
+    assert load_settings(path) == Settings()
+
+
+def test_save_leaves_old_file_when_write_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_config(tmp_path, "gone_seconds = 4\n")
+
+    def fail_replace(source: object, target: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("snap_vanish.settings.os.replace", fail_replace)
+
+    with pytest.raises(SetupError, match="config.toml"):
+        save_settings(Settings(), path)
+    assert path.read_text(encoding="utf-8") == "gone_seconds = 4\n"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_last_profile_is_saved_into_a_missing_folder(tmp_path: Path) -> None:
+    path = tmp_path / "Application Support" / "snap-vanish" / "last_profile"
+
+    save_last_profile(path, "zoom")
+
+    assert choose_profile(None, Settings(), path) == "zoom"

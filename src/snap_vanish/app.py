@@ -73,6 +73,7 @@ class LiveState:
     is_overlay_visible: bool = True
     is_vanish_requested: bool = False
     profile: str = PROFILE_NAMES[0]
+    hand_count: int = 0
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -105,6 +106,7 @@ def render_frames(
 ) -> tuple[Image, Image]:
     """(virtual camera frame: unmirrored, no overlay; preview frame: mirrored, overlay if on)."""
     frame = Frame(timestamp_ms=timestamp_ms, hands=pipeline.tracker.track(image, timestamp_ms))
+    state.hand_count = len(frame.hands)
     is_snap = state.detector.update(frame)
     if is_snap:
         state.snaps.record(timestamp_ms)

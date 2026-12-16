@@ -64,10 +64,13 @@ Snap your fingers, or press space in the preview window, and your frozen cutout 
 
 Copy `config.example.toml` to `config.toml` (git-ignored) and edit it. Every setting is optional:
 
-- `gone_seconds` and `dissolve_seconds` set how long you stay gone and how long the dust takes.
+- `gone_seconds`, `dissolve_seconds` and `return_seconds` set how long you stay gone, how long the dust takes and how long you take to fade back in.
 - `[camera]` sets the camera `index` and the `width` and `height` of the picture sent to OBS.
 - `[profiles]` gives each meeting app (`meet`, `teams`, `discord`, `zoom`) its own background picture. A relative path is relative to the config file. A profile without a picture uses the default background.
 - `active_profile` is the profile to start with.
+- `send_on_launch` (desktop app only) starts sending to the virtual camera when the app opens.
+
+The desktop app saves your changes back to `config.toml`. Saving drops comments and writes every picture path in full.
 
 Pick a profile with `--profile zoom`, or press `1` to `4` in the preview window (meet, teams, discord, zoom). snap-vanish starts with the last profile you used, saved in `last_profile`. `--background` and `--camera` override the config for one run. A mistake in `config.toml` stops snap-vanish with a message naming the setting. A profile picture that is missing or unreadable only logs a warning, and that profile uses the default background.
 
