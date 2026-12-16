@@ -55,8 +55,8 @@ def url_of(path: Path) -> str:
     return QUrl.fromLocalFile(str(path)).toString()
 
 
-def write_picture(path: Path) -> Path:
-    cv2.imwrite(str(path), np.full((12, 16, 3), 90, dtype=np.uint8))
+def write_picture(path: Path, value: int = 90) -> Path:
+    cv2.imwrite(str(path), np.full((12, 16, 3), value, dtype=np.uint8))
     return path
 
 
@@ -165,6 +165,8 @@ def test_remove_keeps_the_file_when_saving_fails(
     source = write_picture(tmp_path / "beach.png")
     harness.preferences.importPictures("zoom", [url_of(source)])
     imported = harness.saved[-1].backgrounds["zoom"]
+    saved_before = list(harness.saved)
+    applied_before = list(harness.engine.applied)
     harness.is_save_failing = True
 
     harness.preferences.removePicture(url_of(imported))
@@ -172,6 +174,9 @@ def test_remove_keeps_the_file_when_saving_fails(
 
     assert imported.exists()
     assert len(harness.preferences.property("pictures")) == 2
+    assert harness.saved == saved_before
+    assert harness.engine.applied == applied_before
+    assert harness.preferences.property("backgroundByProfile")["zoom"] == url_of(imported)
 
 
 def test_local_default_picture_is_the_first_tile_and_picking_it_clears_the_profile(
@@ -409,7 +414,7 @@ def test_reimporting_a_pending_picture_among_others_keeps_it(
 ) -> None:
     harness = Harness(tmp_path)
     first = write_picture(tmp_path / "beach.png")
-    second = write_picture(tmp_path / "forest.png")
+    second = write_picture(tmp_path / "forest.png", value=30)
     harness.preferences.importPictures("zoom", [url_of(first)])
     imported = harness.saved[-1].backgrounds["zoom"]
     harness.preferences.removePicture(url_of(imported))
@@ -418,3 +423,49 @@ def test_reimporting_a_pending_picture_among_others_keeps_it(
     harness.preferences.finishRemoval()
 
     assert imported.exists()
+    assert harness.saved[-1].backgrounds["meet"].name.startswith("forest-")
+    assert url_of(imported) in [
+        picture["url"] for picture in harness.preferences.property("pictures")
+    ]
+
+
+def test_undo_leaves_a_profile_the_user_reassigned_meanwhile(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    beach = write_picture(tmp_path / "beach.png")
+    forest = write_picture(tmp_path / "forest.png", value=30)
+    harness.preferences.importPictures("zoom", [url_of(forest)])
+    forest_copy = harness.saved[-1].backgrounds["zoom"]
+    harness.preferences.importPictures("zoom", [url_of(beach)])
+    beach_copy = harness.saved[-1].backgrounds["zoom"]
+    harness.preferences.setBackground("teams", url_of(beach_copy))
+    harness.preferences.removePicture(url_of(beach_copy))
+    harness.preferences.setBackground("zoom", url_of(forest_copy))
+
+    harness.preferences.undoRemoval()
+
+    assert harness.saved[-1].backgrounds == {"zoom": forest_copy, "teams": beach_copy}
+
+
+def test_camera_list_refreshes_when_asked(qt_application: QGuiApplication, tmp_path: Path) -> None:
+    cameras = ["FaceTime HD Camera"]
+    preferences = Preferences(
+        RecordingEngine(),
+        Settings(),
+        save=lambda settings: None,
+        library=tmp_path,
+        camera_names=lambda: list(cameras),
+        default_picture=lambda: BUNDLED_BACKGROUND_PATH,
+    )
+    changes: list[None] = []
+    preferences.cameraOptionsChanged.connect(lambda: changes.append(None))
+    cameras.append("Desk View Camera")
+
+    preferences.refreshCameras()
+
+    assert [option["title"] for option in preferences.property("cameraOptions")] == [
+        "FaceTime HD Camera",
+        "Desk View Camera",
+    ]
+    assert changes == [None]

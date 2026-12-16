@@ -409,3 +409,27 @@ def test_timing_change_keeps_the_loaded_background(monkeypatch: pytest.MonkeyPat
     harness.engine.step()
 
     assert loads == []
+
+
+def test_picture_change_reloads_the_background(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    harness = Harness([ScriptedCapture()])
+    harness.engine.step()
+    loads: list[str] = []
+    real_load = app.load_profile_background
+
+    def counting_load(name: str, settings: Settings) -> Image:
+        loads.append(name)
+        return real_load(name, settings)
+
+    monkeypatch.setattr("snap_vanish.engine.load_profile_background", counting_load)
+    picture = tmp_path / "office.png"
+    cv2.imwrite(str(picture), np.full((HEIGHT, WIDTH, 3), 40, dtype=np.uint8))
+
+    harness.engine.apply_settings(
+        Settings(width=WIDTH, height=HEIGHT, backgrounds={"meet": picture})
+    )
+    harness.engine.step()
+
+    assert loads == ["meet"]
