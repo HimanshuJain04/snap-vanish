@@ -4,6 +4,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 APPLICATION_NAME = "snap-vanish"
 BUNDLE_DIRECTORY_ATTRIBUTE = "_MEIPASS"
+LOG_DIRECTORY = Path.home() / "Library" / "Logs" / APPLICATION_NAME
 
 
 def is_packaged() -> bool:

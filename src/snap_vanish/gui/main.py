@@ -19,7 +19,7 @@ from snap_vanish.errors import SetupError
 from snap_vanish.gui.bridge import Bridge
 from snap_vanish.gui.worker import EngineWorker
 from snap_vanish.hands import HandTracker
-from snap_vanish.paths import APPLICATION_NAME
+from snap_vanish.paths import APPLICATION_NAME, LOG_DIRECTORY
 from snap_vanish.segment import PersonSegmenter
 from snap_vanish.session import EXIT_SETUP_FAILED
 from snap_vanish.settings import (
@@ -33,6 +33,7 @@ from snap_vanish.setup_checks import (
     check_obs_installed,
     check_obs_running,
     check_virtual_camera_extension,
+    is_reduce_motion_on,
 )
 
 logger = logging.getLogger(__name__)
@@ -41,7 +42,6 @@ QML_IMPORT_DIRECTORY = Path(__file__).resolve().parent / "qml"
 QML_MODULE = "SnapVanish"
 QML_MAIN_TYPE = "Main"
 CONTROLS_STYLE = "Basic"
-LOG_DIRECTORY = Path.home() / "Library" / "Logs" / APPLICATION_NAME
 LOG_FILE_BYTES = 1_000_000
 LOG_BACKUP_COUNT = 3
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -138,7 +138,7 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
         engine = make_engine(arguments, settings, profile, tracker, segmenter)
         if settings.should_send_on_launch:
             engine.set_sending(True)
-        bridge = Bridge(engine, warning)
+        bridge = Bridge(engine, warning, is_reduced_motion=is_reduce_motion_on())
         bridge.set_checks(
             {
                 "obs": check_obs_installed(),

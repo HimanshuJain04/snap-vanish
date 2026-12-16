@@ -1,6 +1,9 @@
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
+import pytest
+from PySide6.QtCore import QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtMultimedia import QVideoSink
 
@@ -124,3 +127,35 @@ def test_checks_reach_qml_names(qt_application: QGuiApplication) -> None:
 
 def test_warning_starts_with_the_given_text(qt_application: QGuiApplication) -> None:
     assert Bridge(RecordingCommands(), "bad config").property("warning") == "bad config"
+
+
+def test_reduced_motion_is_passed_to_qml(qt_application: QGuiApplication) -> None:
+    bridge = Bridge(RecordingCommands(), is_reduced_motion=True)
+
+    assert bridge.property("isReducedMotion") is True
+
+
+def test_sending_off_is_its_own_state(qt_application: QGuiApplication) -> None:
+    bridge, _ = make_bridge()
+
+    bridge.show_frame(frame_with(replace(STATUS, sending=LinkState.OFF)))
+
+    assert bridge.property("status")["sending"] == "off"
+    assert bridge.property("status")["isSending"] is False
+
+
+def test_open_log_folder_opens_the_log_directory(
+    qt_application: QGuiApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    opened: list[str] = []
+
+    def record(url: QUrl) -> bool:
+        opened.append(url.toLocalFile())
+        return True
+
+    monkeypatch.setattr("snap_vanish.gui.bridge.QDesktopServices.openUrl", record)
+    bridge = Bridge(RecordingCommands(), log_directory=tmp_path)
+
+    bridge.openLogFolder()
+
+    assert opened == [str(tmp_path)]

@@ -33,13 +33,13 @@ IDLE_WAIT_SECONDS = 0.1
 LOST_CAMERA_BRIGHTNESS = 0.4
 CAMERA_OK_DETAIL = "Camera is working"
 CAMERA_LOST_DETAIL = "The camera stopped sending pictures. Check the cable or quit apps using it"
-SENDING_OFF_DETAIL = "Sending to meetings is off"
+SENDING_OFF_DETAIL = "Turn on to appear in meetings"
 SENDING_ON_DETAIL = "Sending to OBS Virtual Camera"
 VIRTUAL_CAMERA_LOST_DETAIL = (
     "The virtual camera stopped taking frames ({reason}). Quit OBS if it is open, then switch "
     "Send on again"
 )
-ENGINE_STOPPED_DETAIL = "snap-vanish stopped after an error. Restart it; the log has details"
+ENGINE_STOPPED_DETAIL = "Something went wrong in the video engine. Quit and reopen snap-vanish"
 UNKNOWN_REASON = "no reason given"
 
 
@@ -108,7 +108,7 @@ class Engine:
         self._capture: Capture | None = None
         self._next_camera_attempt = float("-inf")
         self._camera_detail = CAMERA_OK_DETAIL
-        self._sending = LinkState.WARNING
+        self._sending = LinkState.OFF
         self._sending_detail = SENDING_OFF_DETAIL
         self._preview = self._blank_preview()
 
@@ -258,7 +258,7 @@ class Engine:
 
     def _stop_sending(self) -> None:
         self._close_output()
-        self._sending = LinkState.WARNING
+        self._sending = LinkState.OFF
         self._sending_detail = SENDING_OFF_DETAIL
 
     def _close_output(self) -> None:

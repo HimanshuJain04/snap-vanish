@@ -1,12 +1,15 @@
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any, Protocol
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtMultimedia import QVideoSink
 
 from snap_vanish.engine import EngineFrame, EngineStatus
 from snap_vanish.gui.frames import to_video_frame
 from snap_vanish.link_state import LinkState
+from snap_vanish.paths import LOG_DIRECTORY
 from snap_vanish.settings import PROFILE_NAMES
 from snap_vanish.setup_checks import CheckResult
 
@@ -42,9 +45,17 @@ class Bridge(QObject):
     checksChanged = Signal()
     snapped = Signal()
 
-    def __init__(self, commands: EngineCommands, warning: str = "") -> None:
+    def __init__(
+        self,
+        commands: EngineCommands,
+        warning: str = "",
+        is_reduced_motion: bool = False,
+        log_directory: Path = LOG_DIRECTORY,
+    ) -> None:
         super().__init__()
         self._commands = commands
+        self._is_reduced_motion = is_reduced_motion
+        self._log_directory = log_directory
         self._status: dict[str, Any] = {}
         self._checks: dict[str, dict[str, str]] = {}
         self._warning = warning
@@ -80,6 +91,9 @@ class Bridge(QObject):
     def _get_warning(self) -> str:
         return self._warning
 
+    def _get_is_reduced_motion(self) -> bool:
+        return self._is_reduced_motion
+
     def _get_profiles(self) -> list[str]:
         return list(PROFILE_NAMES)
 
@@ -87,6 +101,7 @@ class Bridge(QObject):
     checks = Property(dict, _get_checks, notify=checksChanged)
     warning = Property(str, _get_warning, constant=True)
     profiles = Property(list, _get_profiles, constant=True)
+    isReducedMotion = Property(bool, _get_is_reduced_motion, constant=True)
 
     @Slot()
     def vanish(self) -> None:
@@ -99,6 +114,10 @@ class Bridge(QObject):
     @Slot(bool)
     def setSending(self, is_sending: bool) -> None:
         self._commands.set_sending(is_sending)
+
+    @Slot()
+    def openLogFolder(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._log_directory)))
 
     @Slot(QVideoSink)
     def attachVideoSink(self, sink: QVideoSink) -> None:
