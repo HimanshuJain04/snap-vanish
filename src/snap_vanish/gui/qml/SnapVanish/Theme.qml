@@ -116,6 +116,9 @@ QtObject {
     readonly property int addTileIconSize: 28
     readonly property string removeGlyph: "×"
     readonly property string addGlyph: "+"
+    readonly property string bulletGlyph: "•"
+    readonly property int stepBadgeSize: 32
+    readonly property int stepBadgeTextSize: 15
     readonly property int overlayChipHeight: 28
     readonly property int overlayChipPadding: 11
     readonly property int overlayDotSize: 7

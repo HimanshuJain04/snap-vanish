@@ -3,13 +3,14 @@ import contextlib
 import logging
 import sys
 import time
+from collections.abc import Callable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import TracebackType
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtCore import QCameraPermission, QCoreApplication, QEvent
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -17,6 +18,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from snap_vanish.engine import Capture, Engine
 from snap_vanish.errors import SetupError
 from snap_vanish.gui.bridge import Bridge
+from snap_vanish.gui.checks import CheckRunner, grade_camera_permission
 from snap_vanish.gui.preferences import Preferences
 from snap_vanish.gui.worker import EngineWorker
 from snap_vanish.hands import HandTracker
@@ -31,6 +33,7 @@ from snap_vanish.settings import (
     load_settings,
 )
 from snap_vanish.setup_checks import (
+    CheckResult,
     check_obs_installed,
     check_obs_running,
     check_virtual_camera_extension,
@@ -143,15 +146,13 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
         engine = make_engine(arguments, settings, profile, tracker, segmenter)
         if settings.should_send_on_launch:
             engine.set_sending(True)
-        bridge = Bridge(engine, warning, is_reduced_motion=is_reduce_motion_on())
-        preferences = Preferences(engine, settings)
-        bridge.set_checks(
-            {
-                "obs": check_obs_installed(),
-                "extension": check_virtual_camera_extension(),
-                "obsRunning": check_obs_running(),
-            }
+        checks = make_check_runner(application, lambda: bridge.is_camera_working())
+        bridge = Bridge(
+            engine, warning, is_reduced_motion=is_reduce_motion_on(), check_scheduler=checks
         )
+        checks.updated.connect(bridge.set_checks)
+        stack.callback(checks.shutdown)
+        preferences = Preferences(engine, settings)
         worker = EngineWorker(engine)
         worker.frameReady.connect(lambda: show_latest(worker, bridge))
         qml_engine = QQmlApplicationEngine()
@@ -159,6 +160,7 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
             logger.error("the window failed to load; see the QML errors above")
             return EXIT_SETUP_FAILED
         worker.start()
+        checks.start()
         exit_code = application.exec()
         preferences.finishRemoval()
         close_window(qml_engine)
@@ -167,8 +169,26 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
                 "the engine did not stop within %.0f s; leaving its models open until exit",
                 WORKER_STOP_SECONDS,
             )
+            checks.shutdown()
             stack.pop_all()
         return exit_code
+
+
+def make_check_runner(
+    application: QGuiApplication, is_camera_working: Callable[[], bool]
+) -> CheckRunner:
+    def check_camera() -> CheckResult:
+        permission = application.checkPermission(QCameraPermission())
+        return grade_camera_permission(permission, is_camera_working())
+
+    return CheckRunner(
+        {
+            "obs": check_obs_installed,
+            "extension": check_virtual_camera_extension,
+            "obsRunning": check_obs_running,
+        },
+        camera=check_camera,
+    )
 
 
 def make_engine(

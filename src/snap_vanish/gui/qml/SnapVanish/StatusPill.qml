@@ -8,6 +8,7 @@ AbstractButton {
     property string linkState
     property string detail
     property bool isActionable: false
+    property string actionDescription: "Open Setup"
     property bool hasHadState: false
 
     readonly property string stateWord: Theme.stateWords[linkState] || "checking"
@@ -18,10 +19,11 @@ AbstractButton {
     focusPolicy: Qt.StrongFocus
     Accessible.name: [`${label}: ${stateWord}`, detail].filter((part) => part.length > 0).join(". ")
     Accessible.role: isActionable ? Accessible.Button : Accessible.StaticText
+    Accessible.description: isActionable ? actionDescription : ""
 
     ToolTip.visible: (hovered || visualFocus) && detail.length > 0
     ToolTip.delay: Theme.tooltipDelay
-    ToolTip.text: detail
+    ToolTip.text: isActionable ? `${detail}. Click to ${actionDescription.toLowerCase()}.` : detail
 
     onLinkStateChanged: {
         if (hasHadState && !Theme.isReducedMotion)

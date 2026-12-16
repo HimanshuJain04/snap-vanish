@@ -159,3 +159,88 @@ def test_open_log_folder_opens_the_log_directory(
     bridge.openLogFolder()
 
     assert opened == [str(tmp_path)]
+
+
+@pytest.mark.parametrize(
+    ("states", "is_needed"),
+    [
+        ({"camera": "ok", "obs": "ok", "extension": "ok", "obsRunning": "warning"}, False),
+        ({"camera": "ok", "obs": "missing", "extension": "ok"}, True),
+        ({"camera": "warning", "obs": "ok", "extension": "ok"}, True),
+        ({"camera": "ok", "obs": "ok", "extension": "warning"}, True),
+    ],
+)
+def test_setup_is_needed_when_a_required_check_is_not_ok(
+    qt_application: QGuiApplication, states: dict[str, str], is_needed: bool
+) -> None:
+    bridge, _ = make_bridge()
+    bridge.show_frame(frame_with(replace(STATUS, camera=LinkState.MISSING)))
+
+    bridge.set_checks(
+        {name: CheckResult(LinkState(state), "detail") for name, state in states.items()}
+    )
+
+    assert bridge.property("isSetupNeeded") is is_needed
+
+
+def test_a_working_camera_outweighs_an_undecided_permission(
+    qt_application: QGuiApplication,
+) -> None:
+    bridge, _ = make_bridge()
+    bridge.show_frame(frame_with(STATUS))
+
+    bridge.set_checks(
+        {
+            "camera": CheckResult(LinkState.WARNING, "undecided"),
+            "obs": CheckResult(LinkState.OK, "OBS 33"),
+            "extension": CheckResult(LinkState.OK, "on"),
+        }
+    )
+
+    assert bridge.property("isSetupNeeded") is False
+
+
+def test_open_link_opens_the_named_page(
+    qt_application: QGuiApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[str] = []
+
+    def record(url: QUrl) -> bool:
+        opened.append(url.toString())
+        return True
+
+    monkeypatch.setattr("snap_vanish.gui.bridge.QDesktopServices.openUrl", record)
+    bridge, _ = make_bridge()
+
+    bridge.openLink("obsDownload")
+    bridge.openLink("unknown")
+
+    assert opened == ["https://obsproject.com/download"]
+
+
+def test_open_obs_link_opens_the_copy_that_exists(
+    qt_application: QGuiApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    opened: list[str] = []
+
+    def record(url: QUrl) -> bool:
+        opened.append(url.toLocalFile())
+        return True
+
+    monkeypatch.setattr("snap_vanish.gui.bridge.QDesktopServices.openUrl", record)
+    user_copy = tmp_path / "Applications" / "OBS.app"
+    user_copy.mkdir(parents=True)
+    monkeypatch.setattr(
+        "snap_vanish.gui.bridge.OBS_APP_CANDIDATES", (tmp_path / "missing" / "OBS.app", user_copy)
+    )
+    bridge, _ = make_bridge()
+
+    bridge.openLink("openObs")
+
+    assert opened == [str(user_copy)]
+
+
+def test_counted_setup_checks_reach_qml(qt_application: QGuiApplication) -> None:
+    bridge, _ = make_bridge()
+
+    assert bridge.property("countedChecks") == ["camera", "obs", "extension", "obsRunning"]

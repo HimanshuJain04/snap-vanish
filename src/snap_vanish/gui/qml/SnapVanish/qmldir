@@ -11,7 +11,6 @@ ToggleSwitch 1.0 ToggleSwitch.qml
 Banner 1.0 Banner.qml
 PreviewPanel 1.0 PreviewPanel.qml
 StudioPage 1.0 StudioPage.qml
-PlaceholderPage 1.0 PlaceholderPage.qml
 FocusRing 1.0 FocusRing.qml
 SecondaryButton 1.0 SecondaryButton.qml
 OverlayChip 1.0 OverlayChip.qml
@@ -23,3 +22,5 @@ BackgroundsPage 1.0 BackgroundsPage.qml
 SettingsPage 1.0 SettingsPage.qml
 FocusScroller 1.0 FocusScroller.qml
 AddPictureTile 1.0 AddPictureTile.qml
+SetupStep 1.0 SetupStep.qml
+SetupPage 1.0 SetupPage.qml
