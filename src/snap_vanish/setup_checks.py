@@ -5,7 +5,6 @@ import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from xml.parsers.expat import ExpatError
 
 from snap_vanish.link_state import LinkState
 
@@ -16,7 +15,7 @@ OBS_EXTENSION_ID = "com.obsproject.obs-studio.mac-camera-extension"
 MINIMUM_OBS_MAJOR_VERSION = 30
 OBS_APP_CANDIDATES = (Path("/Applications/OBS.app"), Path.home() / "Applications" / "OBS.app")
 OBS_PROCESS_PATTERN = "OBS.app/Contents/MacOS/"
-MAJOR_VERSION_PATTERN = re.compile(r"^([0-9]+)(?:\.|\s|-|$)")
+MAJOR_VERSION_PATTERN = re.compile(r"^([0-9]{1,9})(?:\.|\s|-|$)")
 EXTENSION_STATE_PATTERN = re.compile(r"\[([^\]]+)\]\s*$")
 COMMAND_TIMEOUT_SECONDS = 5
 PGREP_MATCH_EXIT = 0
@@ -97,11 +96,11 @@ def inspect_obs_app(app: Path) -> CheckResult | None:
             info = plistlib.load(file)
     except (FileNotFoundError, NotADirectoryError):
         return None
-    except (OSError, ValueError, ExpatError) as error:
-        logger.warning("could not read %s: %s", app, error)
+    except Exception as error:
+        logger.debug("could not read %s: %s", app, error)
         return CheckResult(LinkState.WARNING, OBS_UNREADABLE_DETAIL.format(app=app))
     if not isinstance(info, dict):
-        logger.warning("could not read %s: Info.plist is not a dictionary", app)
+        logger.debug("could not read %s: Info.plist is not a dictionary", app)
         return CheckResult(LinkState.WARNING, OBS_UNREADABLE_DETAIL.format(app=app))
     if info.get("CFBundleIdentifier") != OBS_BUNDLE_ID:
         return None

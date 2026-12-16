@@ -10,6 +10,10 @@ from snap_vanish.setup_checks import (
     OBS_BUNDLE_ID,
     OBS_EXTENSION_ID,
     OBS_PROCESS_PATTERN,
+    OBS_UNREADABLE_DETAIL,
+    PGREP_NO_MATCH_EXIT,
+    SUCCESS_EXIT,
+    CheckResult,
     CommandResult,
     check_obs_installed,
     check_obs_running,
@@ -26,8 +30,6 @@ LISTING_HEADER = (
     "1 extension(s)\n--- com.apple.system_extension.cmio\n"
     "enabled\tactive\tteamID\tbundleID (version)\tname\t[state]\n"
 )
-SUCCESS_EXIT = 0
-NO_MATCH_EXIT = 1
 ERROR_EXIT = 2
 
 
@@ -96,13 +98,21 @@ def test_other_app_named_obs_is_missing(tmp_path: Path) -> None:
         b'<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundle',
         plistlib.dumps(["an", "array"]),
         b'<?xml version="1.0"?><plist version="1.0"><integer>zz</integer></plist>',
+        b'<?xml version="1.0" encoding="UTF-8S"?><plist version="1.0"><dict/></plist>',
     ],
 )
 def test_damaged_plist_reports_instead_of_raising(tmp_path: Path, plist: bytes) -> None:
-    result = check_obs_installed([make_raw_app(tmp_path, plist)])
+    app = make_raw_app(tmp_path, plist)
 
-    assert result.state is LinkState.WARNING
-    assert "could not read" in result.detail
+    result = check_obs_installed([app])
+
+    assert result == CheckResult(LinkState.WARNING, OBS_UNREADABLE_DETAIL.format(app=app))
+
+
+def test_huge_version_number_is_unreadable(tmp_path: Path) -> None:
+    result = check_obs_installed([make_app(tmp_path, "9" * 5000 + ".0")])
+
+    assert "Could not read the OBS version" in result.detail
 
 
 def test_unreadable_plist_reports_instead_of_raising(
@@ -115,7 +125,9 @@ def test_unreadable_plist_reports_instead_of_raising(
 
     monkeypatch.setattr(Path, "open", refuse)
 
-    assert check_obs_installed([app]).state is LinkState.WARNING
+    result = check_obs_installed([app])
+
+    assert result == CheckResult(LinkState.WARNING, OBS_UNREADABLE_DETAIL.format(app=app))
 
 
 def test_supported_copy_beats_an_old_one(tmp_path: Path) -> None:
@@ -216,7 +228,7 @@ def test_obs_running_is_warning() -> None:
 
 
 def test_obs_not_running_is_ok() -> None:
-    result = check_obs_running(lambda arguments: CommandResult("", NO_MATCH_EXIT))
+    result = check_obs_running(lambda arguments: CommandResult("", PGREP_NO_MATCH_EXIT))
 
     assert result.state is LinkState.OK
 
@@ -244,4 +256,4 @@ def test_command_that_times_out_is_none(monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_command_output_and_exit_code_are_returned() -> None:
     assert run_command(["/bin/echo", "hello"]) == CommandResult("hello\n", SUCCESS_EXIT)
-    assert run_command(["/usr/bin/false"]) == CommandResult("", NO_MATCH_EXIT)
+    assert run_command(["/usr/bin/false"]) == CommandResult("", PGREP_NO_MATCH_EXIT)
