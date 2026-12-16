@@ -8,7 +8,7 @@ AbstractButton {
     property string linkState
     property string detail
     property bool isActionable: false
-    property string actionDescription: "Opens Setup"
+    property string actionDescription: "Open Setup"
     property bool hasHadState: false
 
     readonly property string stateWord: Theme.stateWords[linkState] || "checking"

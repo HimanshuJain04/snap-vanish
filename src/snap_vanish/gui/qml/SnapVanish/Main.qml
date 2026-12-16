@@ -111,20 +111,13 @@ ApplicationWindow {
 
     property bool hasChosenLaunchPage: false
 
-    function isSetupNeededAtLaunch() {
-        const checks = bridge.checks
-        const isReady = (name) => checks[name] && checks[name].state === "ok"
-        const isCameraWorking = bridge.status.camera === "ok"
-        return !isReady("obs") || !isReady("extension") || (!isReady("camera") && !isCameraWorking)
-    }
-
     function chooseLaunchPage() {
         const hasChecks = Object.keys(bridge.checks).length > 0
         const hasCameraResult = bridge.status.camera !== undefined
         if (hasChosenLaunchPage || !hasChecks || !hasCameraResult)
             return
         hasChosenLaunchPage = true
-        if (currentPage === studioPage && isSetupNeededAtLaunch())
+        if (currentPage === studioPage && bridge.isSetupNeeded)
             currentPage = setupPage
     }
 

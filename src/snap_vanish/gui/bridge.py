@@ -18,9 +18,10 @@ SETUP_LINKS = {
     "cameraPrivacy": QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"),
     "obsDownload": QUrl("https://obsproject.com/download"),
     "extensions": QUrl("x-apple.systempreferences:com.apple.LoginItems-Settings.extension"),
-    "openObs": QUrl.fromLocalFile(str(OBS_APP_CANDIDATES[0])),
 }
-REQUIRED_CHECKS = ("camera", "obs", "extension")
+OPEN_OBS_LINK = "openObs"
+CAMERA_CHECK = "camera"
+REQUIRED_CHECKS = (CAMERA_CHECK, "obs", "extension")
 COUNTED_CHECKS = (*REQUIRED_CHECKS, "obsRunning")
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ class Bridge(QObject):
     """What the QML window reads and calls; lives on the window thread."""
 
     statusChanged = Signal()
+    setupNeededChanged = Signal()
     checksChanged = Signal()
     snapped = Signal()
 
@@ -85,8 +87,11 @@ class Bridge(QObject):
             self._video_sink.setVideoFrame(to_video_frame(frame.preview))
         status = status_for_qml(frame.status)
         if status != self._status:
+            is_camera_change = status.get("camera") != self._status.get("camera")
             self._status = status
             self.statusChanged.emit()
+            if is_camera_change:
+                self.setupNeededChanged.emit()
         if frame.status.snap_count > self._snap_count:
             self.snapped.emit()
         self._snap_count = frame.status.snap_count
@@ -102,6 +107,7 @@ class Bridge(QObject):
         if qml_checks != self._checks:
             self._checks = qml_checks
             self.checksChanged.emit()
+            self.setupNeededChanged.emit()
 
     def _get_status(self) -> dict[str, Any]:
         return self._status
@@ -113,10 +119,15 @@ class Bridge(QObject):
         return self._warning
 
     def _get_is_setup_needed(self) -> bool:
-        return any(
-            self._checks.get(name, {}).get("state") != LinkState.OK.value
+        """True while a required check fails; a working camera counts as allowed camera access."""
+        failing = {
+            name
             for name in REQUIRED_CHECKS
-        )
+            if self._checks.get(name, {}).get("state") != LinkState.OK.value
+        }
+        if self.is_camera_working():
+            failing.discard(CAMERA_CHECK)
+        return bool(failing)
 
     def _get_counted_checks(self) -> list[str]:
         return list(COUNTED_CHECKS)
@@ -132,7 +143,7 @@ class Bridge(QObject):
     warning = Property(str, _get_warning, constant=True)
     profiles = Property(list, _get_profiles, constant=True)
     isReducedMotion = Property(bool, _get_is_reduced_motion, constant=True)
-    isSetupNeeded = Property(bool, _get_is_setup_needed, notify=checksChanged)
+    isSetupNeeded = Property(bool, _get_is_setup_needed, notify=setupNeededChanged)
     countedChecks = Property(list, _get_counted_checks, constant=True)
 
     @Slot()
@@ -149,11 +160,16 @@ class Bridge(QObject):
 
     @Slot(str)
     def openLink(self, name: str) -> None:
-        link = SETUP_LINKS.get(name)
+        link = self._obs_app_link() if name == OPEN_OBS_LINK else SETUP_LINKS.get(name)
         if link is None:
             logger.warning("no setup link named %s", name)
             return
-        QDesktopServices.openUrl(link)
+        if not QDesktopServices.openUrl(link):
+            logger.warning("macOS could not open %s", link.toString())
+
+    def _obs_app_link(self) -> QUrl:
+        installed = next((app for app in OBS_APP_CANDIDATES if app.exists()), OBS_APP_CANDIDATES[0])
+        return QUrl.fromLocalFile(str(installed))
 
     @Slot()
     def requestCameraAccess(self) -> None:

@@ -174,12 +174,30 @@ def test_setup_is_needed_when_a_required_check_is_not_ok(
     qt_application: QGuiApplication, states: dict[str, str], is_needed: bool
 ) -> None:
     bridge, _ = make_bridge()
+    bridge.show_frame(frame_with(replace(STATUS, camera=LinkState.MISSING)))
 
     bridge.set_checks(
         {name: CheckResult(LinkState(state), "detail") for name, state in states.items()}
     )
 
     assert bridge.property("isSetupNeeded") is is_needed
+
+
+def test_a_working_camera_outweighs_an_undecided_permission(
+    qt_application: QGuiApplication,
+) -> None:
+    bridge, _ = make_bridge()
+    bridge.show_frame(frame_with(STATUS))
+
+    bridge.set_checks(
+        {
+            "camera": CheckResult(LinkState.WARNING, "undecided"),
+            "obs": CheckResult(LinkState.OK, "OBS 33"),
+            "extension": CheckResult(LinkState.OK, "on"),
+        }
+    )
+
+    assert bridge.property("isSetupNeeded") is False
 
 
 def test_open_link_opens_the_named_page(
@@ -200,8 +218,8 @@ def test_open_link_opens_the_named_page(
     assert opened == ["https://obsproject.com/download"]
 
 
-def test_open_obs_link_opens_the_obs_app(
-    qt_application: QGuiApplication, monkeypatch: pytest.MonkeyPatch
+def test_open_obs_link_opens_the_copy_that_exists(
+    qt_application: QGuiApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     opened: list[str] = []
 
@@ -210,11 +228,16 @@ def test_open_obs_link_opens_the_obs_app(
         return True
 
     monkeypatch.setattr("snap_vanish.gui.bridge.QDesktopServices.openUrl", record)
+    user_copy = tmp_path / "Applications" / "OBS.app"
+    user_copy.mkdir(parents=True)
+    monkeypatch.setattr(
+        "snap_vanish.gui.bridge.OBS_APP_CANDIDATES", (tmp_path / "missing" / "OBS.app", user_copy)
+    )
     bridge, _ = make_bridge()
 
     bridge.openLink("openObs")
 
-    assert opened == ["/Applications/OBS.app"]
+    assert opened == [str(user_copy)]
 
 
 def test_counted_setup_checks_reach_qml(qt_application: QGuiApplication) -> None:
