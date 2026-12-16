@@ -10,10 +10,24 @@ ColumnLayout {
     property real value
     property real minimum
     property real maximum
-    property real step: 0.1
+    property real step
     signal committed(real value)
 
+    readonly property string rangeText: `${minimum.toFixed(Theme.secondsDecimals)} to ${maximum.toFixed(Theme.secondsDecimals)} seconds.`
+
+    function commit() {
+        commitTimer.stop()
+        root.committed(slider.value)
+        Qt.callLater(() => { slider.value = root.value })
+    }
+
     spacing: Theme.spacingTiny
+
+    Timer {
+        id: commitTimer
+        interval: Theme.sliderCommitDelay
+        onTriggered: root.commit()
+    }
 
     RowLayout {
         Layout.fillWidth: true
@@ -26,7 +40,7 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         Text {
-            text: `${slider.value.toFixed(1)} s`
+            text: `${slider.value.toFixed(Theme.secondsDecimals)} s`
             color: Theme.accent
             font.pixelSize: Theme.bodySize
             font.weight: Font.DemiBold
@@ -44,12 +58,14 @@ ColumnLayout {
         snapMode: Slider.SnapAlways
         focusPolicy: Qt.StrongFocus
         Accessible.name: root.title
-        onPressedChanged: if (!pressed) root.committed(value)
-        onMoved: if (!pressed) root.committed(value)
+        Accessible.description: `${value.toFixed(Theme.secondsDecimals)} seconds. ${root.caption} ${root.rangeText}`
+        onMoved: commitTimer.restart()
+        onPressedChanged: if (!pressed && commitTimer.running) commitTimer.restart()
 
         Binding on value {
             value: root.value
-            when: !slider.pressed
+            when: !slider.pressed && !commitTimer.running
+            restoreMode: Binding.RestoreNone
         }
 
         background: Rectangle {
@@ -58,7 +74,7 @@ ColumnLayout {
             width: slider.availableWidth
             height: Theme.sliderTrackHeight
             radius: height / 2
-            color: Theme.raised
+            color: Theme.sliderTrack
 
             Rectangle {
                 width: slider.visualPosition * parent.width
@@ -83,8 +99,7 @@ ColumnLayout {
 
     Text {
         Layout.fillWidth: true
-        visible: root.caption.length > 0
-        text: root.caption
+        text: `${root.caption} ${root.rangeText}`
         color: Theme.mutedText
         font.pixelSize: Theme.captionSize
         wrapMode: Text.Wrap
