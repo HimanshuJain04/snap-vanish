@@ -7,7 +7,7 @@ from PySide6.QtMultimedia import QVideoSink
 from snap_vanish.engine import EngineFrame, EngineStatus
 from snap_vanish.gui.frames import to_video_frame
 from snap_vanish.link_state import LinkState
-from snap_vanish.settings import PROFILE_NAMES, Settings
+from snap_vanish.settings import PROFILE_NAMES
 from snap_vanish.setup_checks import CheckResult
 
 
@@ -17,8 +17,6 @@ class EngineCommands(Protocol):
     def switch_profile(self, name: str) -> None: ...
 
     def set_sending(self, is_sending: bool) -> None: ...
-
-    def apply_settings(self, settings: Settings) -> None: ...
 
 
 def status_for_qml(status: EngineStatus) -> dict[str, Any]:
@@ -42,7 +40,6 @@ class Bridge(QObject):
 
     statusChanged = Signal()
     checksChanged = Signal()
-    warningChanged = Signal()
     snapped = Signal()
 
     def __init__(self, commands: EngineCommands, warning: str = "") -> None:
@@ -88,7 +85,7 @@ class Bridge(QObject):
 
     status = Property(dict, _get_status, notify=statusChanged)
     checks = Property(dict, _get_checks, notify=checksChanged)
-    warning = Property(str, _get_warning, notify=warningChanged)
+    warning = Property(str, _get_warning, constant=True)
     profiles = Property(list, _get_profiles, constant=True)
 
     @Slot()

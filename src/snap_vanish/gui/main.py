@@ -5,6 +5,7 @@ import sys
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from types import TracebackType
 
 import cv2
 import numpy as np
@@ -93,6 +94,7 @@ def close_window(engine: QQmlApplicationEngine) -> None:
 
 def configure_logging() -> None:
     handlers: list[logging.Handler] = [logging.StreamHandler()]
+    file_error: OSError | None = None
     try:
         LOG_DIRECTORY.mkdir(parents=True, exist_ok=True)
         handlers.append(
@@ -104,16 +106,26 @@ def configure_logging() -> None:
             )
         )
     except OSError as error:
-        logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, handlers=handlers)
-        logger.warning("could not write the log file in %s: %s", LOG_DIRECTORY, error)
-        return
+        file_error = error
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, handlers=handlers)
+    sys.excepthook = log_uncaught_error
+    if file_error is not None:
+        logger.warning("could not write the log file in %s: %s", LOG_DIRECTORY, file_error)
+
+
+def log_uncaught_error(
+    error_type: type[BaseException], error: BaseException, traceback: TracebackType | None
+) -> None:
+    """sys.excepthook: uncaught errors, including those raised in Qt slots, reach the log file."""
+    logger.critical("uncaught error", exc_info=(error_type, error, traceback))
 
 
 def parse_arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="snap-vanish-app")
+    parser = argparse.ArgumentParser(prog="snap-vanish-app", allow_abbrev=False)
     parser.add_argument("--fake-camera", type=Path, help=argparse.SUPPRESS)
-    arguments, _ = parser.parse_known_args(argv)
+    arguments, unknown = parser.parse_known_args(argv)
+    if unknown:
+        logger.debug("leaving arguments to Qt: %s", unknown)
     return arguments
 
 
@@ -136,7 +148,6 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
         )
         worker = EngineWorker(engine)
         worker.frameReady.connect(lambda: show_latest(worker, bridge))
-        application.aboutToQuit.connect(lambda: worker.stop(WORKER_STOP_SECONDS))
         qml_engine = QQmlApplicationEngine()
         if not create_window(qml_engine, bridge):
             logger.error("the window failed to load; see the QML errors above")
@@ -144,6 +155,12 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
         worker.start()
         exit_code = application.exec()
         close_window(qml_engine)
+        if not worker.stop(WORKER_STOP_SECONDS):
+            logger.error(
+                "the engine did not stop within %.0f s; leaving its models open until exit",
+                WORKER_STOP_SECONDS,
+            )
+            stack.pop_all()
         return exit_code
 
 

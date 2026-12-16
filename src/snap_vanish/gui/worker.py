@@ -1,8 +1,10 @@
 import threading
+from collections.abc import Callable
+from typing import Protocol
 
 from PySide6.QtCore import QObject, Signal
 
-from snap_vanish.engine import Engine, EngineFrame
+from snap_vanish.engine import EngineFrame
 
 
 class LatestFrame[Item]:
@@ -25,12 +27,16 @@ class LatestFrame[Item]:
         return item
 
 
+class EngineLoop(Protocol):
+    def run(self, stop: threading.Event, on_frame: Callable[[EngineFrame], None]) -> None: ...
+
+
 class EngineWorker(QObject):
     """Runs `engine` on its own thread; `frameReady` fires on the window thread."""
 
     frameReady = Signal()
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: EngineLoop) -> None:
         super().__init__()
         self._engine = engine
         self._stop = threading.Event()
@@ -42,9 +48,11 @@ class EngineWorker(QObject):
     def start(self) -> None:
         self._thread.start()
 
-    def stop(self, timeout_seconds: float) -> None:
+    def stop(self, timeout_seconds: float) -> bool:
+        """True once the engine thread has ended; False if it is still busy after the timeout."""
         self._stop.set()
         self._thread.join(timeout_seconds)
+        return not self._thread.is_alive()
 
     def take_frame(self) -> EngineFrame | None:
         return self._latest.take()

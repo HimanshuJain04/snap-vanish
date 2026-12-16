@@ -7,7 +7,6 @@ from PySide6.QtMultimedia import QVideoSink
 from snap_vanish.engine import EngineFrame, EngineStatus
 from snap_vanish.gui.bridge import Bridge
 from snap_vanish.link_state import LinkState
-from snap_vanish.settings import Settings
 from snap_vanish.setup_checks import CheckResult
 from snap_vanish.timeline import EffectState
 
@@ -40,9 +39,6 @@ class RecordingCommands:
 
     def set_sending(self, is_sending: bool) -> None:
         self.calls.append(("set_sending", is_sending))
-
-    def apply_settings(self, settings: Settings) -> None:
-        self.calls.append(("apply_settings", settings))
 
 
 def make_bridge() -> tuple[Bridge, RecordingCommands]:

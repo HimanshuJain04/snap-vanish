@@ -2,6 +2,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from test_bridge import RecordingCommands
@@ -12,6 +13,7 @@ from snap_vanish.gui.main import (
     close_window,
     create_window,
     load_settings_for_app,
+    log_uncaught_error,
 )
 from snap_vanish.settings import Settings
 
@@ -61,3 +63,13 @@ def test_still_picture_capture_returns_the_picture(tmp_path: Path) -> None:
     assert is_read_ok
     assert isinstance(frame, np.ndarray)
     assert frame.shape == (10, 20, 3)
+
+
+def test_uncaught_errors_reach_the_log(caplog: pytest.LogCaptureFixture) -> None:
+    try:
+        raise ValueError("boom")
+    except ValueError as error:
+        log_uncaught_error(type(error), error, error.__traceback__)
+
+    assert "boom" in caplog.text
+    assert caplog.records[-1].levelname == "CRITICAL"
