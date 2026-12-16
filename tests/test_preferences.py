@@ -402,3 +402,19 @@ def test_a_copy_failure_says_so_instead_of_blaming_the_file_type(
 
     assert "could not write" in harness.toasts[-1]
     assert "PNG or JPEG" not in harness.toasts[-1]
+
+
+def test_reimporting_a_pending_picture_among_others_keeps_it(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    first = write_picture(tmp_path / "beach.png")
+    second = write_picture(tmp_path / "forest.png")
+    harness.preferences.importPictures("zoom", [url_of(first)])
+    imported = harness.saved[-1].backgrounds["zoom"]
+    harness.preferences.removePicture(url_of(imported))
+
+    harness.preferences.importPictures("meet", [url_of(first), url_of(second)])
+    harness.preferences.finishRemoval()
+
+    assert imported.exists()

@@ -125,9 +125,10 @@ class Preferences(QObject):
                 imported = import_picture(source, self._library)
             except SetupError as error:
                 errors.append(str(error))
-        if imported is not None and imported == self._pending_removal:
-            self._pending_removal = None
-            self._profiles_using_removed = []
+                continue
+            if imported == self._pending_removal:
+                self._pending_removal = None
+                self._profiles_using_removed = []
         self.picturesChanged.emit()
         if unreadable:
             errors.insert(

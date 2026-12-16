@@ -8,17 +8,27 @@ Rectangle {
     property bool canUndo: false
     property bool isShown: false
     property bool isPaused: false
+    property int minimumVisibleMilliseconds: Theme.toastVisibleMilliseconds
+    property int millisecondsPerCharacter: Theme.toastMillisecondsPerCharacter
     signal undoRequested()
     signal dismissed(bool wasUndoable)
 
     function show(text, isUndoable) {
+        if (isShown && canUndo && !isUndoable)
+            dismissed(true)
         message = text
         canUndo = isUndoable
-        hideTimer.interval = Theme.toastVisibleMilliseconds + text.length * Theme.toastMillisecondsPerCharacter
+        hideTimer.interval = minimumVisibleMilliseconds + text.length * millisecondsPerCharacter
         isShown = true
         if (!isPaused)
             hideTimer.restart()
         Accessible.announce(text)
+    }
+
+    function undo() {
+        canUndo = false
+        close()
+        undoRequested()
     }
 
     function close() {
@@ -76,11 +86,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: toast.canUndo
             text: "Undo"
-            onClicked: {
-                toast.canUndo = false
-                toast.undoRequested()
-                toast.close()
-            }
+            onClicked: toast.undo()
         }
         SecondaryButton {
             anchors.verticalCenter: parent.verticalCenter
