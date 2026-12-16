@@ -3,7 +3,7 @@ import queue
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 import numpy as np
@@ -23,7 +23,7 @@ from snap_vanish.compositing import cover_resize
 from snap_vanish.errors import SetupError
 from snap_vanish.link_state import LinkState
 from snap_vanish.settings import Settings
-from snap_vanish.timeline import EffectState, EffectTimeline, EffectTimings
+from snap_vanish.timeline import EffectState, EffectTimeline
 from snap_vanish.virtual_camera import VirtualCamera, open_virtual_camera
 
 logger = logging.getLogger(__name__)
@@ -31,9 +31,16 @@ logger = logging.getLogger(__name__)
 CAMERA_RETRY_SECONDS = 2.0
 IDLE_WAIT_SECONDS = 0.1
 LOST_CAMERA_BRIGHTNESS = 0.4
+CAMERA_OK_DETAIL = "Camera is working"
+CAMERA_LOST_DETAIL = "The camera stopped sending pictures. Check the cable or quit apps using it"
 SENDING_OFF_DETAIL = "Sending to meetings is off"
 SENDING_ON_DETAIL = "Sending to OBS Virtual Camera"
-VIRTUAL_CAMERA_LOST_DETAIL = "OBS took the virtual camera. Quit OBS and switch Send on again"
+VIRTUAL_CAMERA_LOST_DETAIL = (
+    "The virtual camera stopped taking frames ({reason}). Quit OBS if it is open, then switch "
+    "Send on again"
+)
+ENGINE_STOPPED_DETAIL = "snap-vanish stopped after an error. Restart it; the log has details"
+UNKNOWN_REASON = "no reason given"
 
 
 class Capture(Protocol):
@@ -44,7 +51,10 @@ class Capture(Protocol):
 
 @dataclass(frozen=True)
 class EngineStatus:
+    """`error` is empty while the engine runs, and says why once it has stopped."""
+
     camera: LinkState
+    camera_detail: str
     camera_fps: float
     sending: LinkState
     sending_detail: str
@@ -52,6 +62,7 @@ class EngineStatus:
     profile: str
     is_hand_visible: bool
     snap_count: int
+    error: str = ""
 
 
 @dataclass(frozen=True)
@@ -62,8 +73,17 @@ class EngineFrame:
     status: EngineStatus
 
 
+def first_line(error: Exception) -> str:
+    lines = str(error).splitlines()
+    return lines[0] if lines and lines[0] else UNKNOWN_REASON
+
+
 class Engine:
-    """The vanish effect, one frame per `step`. Command methods are safe from any thread."""
+    """The vanish effect, one frame per `step`.
+
+    The command methods are safe from any thread. `step`, `run` and `close` belong to the one
+    thread that runs the engine.
+    """
 
     def __init__(
         self,
@@ -91,13 +111,10 @@ class Engine:
         )
         self._capture: Capture | None = None
         self._next_camera_attempt = float("-inf")
+        self._camera_detail = CAMERA_OK_DETAIL
         self._sending = LinkState.WARNING
         self._sending_detail = SENDING_OFF_DETAIL
-        self._preview = np.zeros((settings.height, settings.width, 3), dtype=np.uint8)
-
-    @property
-    def timings(self) -> EffectTimings:
-        return self._state.timeline.timings
+        self._preview = self._blank_preview()
 
     def vanish(self) -> None:
         self._commands.put(self._request_vanish)
@@ -118,6 +135,7 @@ class Engine:
         self._run_commands()
         image = self._read_image()
         if image is None:
+            self._send(self._pipeline.background)
             dimmed = np.asarray(self._preview * LOST_CAMERA_BRIGHTNESS, dtype=np.uint8)
             return EngineFrame(dimmed, self._status(LinkState.MISSING))
         output, self._preview = render_frames(
@@ -127,19 +145,32 @@ class Engine:
         return EngineFrame(self._preview, self._status(LinkState.OK))
 
     def run(self, stop: threading.Event, on_frame: Callable[[EngineFrame], None]) -> None:
-        """Step until `stop` is set, handing each frame to `on_frame`; always closes at the end."""
+        """Step until `stop` is set, handing each frame to `on_frame`; always closes at the end.
+
+        An unexpected error ends the loop with one last frame whose status carries `error`.
+        """
         try:
-            while not stop.is_set():
-                frame = self.step()
-                on_frame(frame)
-                if frame.status.camera is not LinkState.OK:
-                    stop.wait(IDLE_WAIT_SECONDS)
+            self._loop(stop, on_frame)
+        except Exception:
+            logger.exception("the engine stopped after an unexpected error")
+            on_frame(self._stopped_frame())
         finally:
             self.close()
 
     def close(self) -> None:
-        self._release_capture()
-        self._close_output()
+        capture, self._capture = self._capture, None
+        try:
+            if capture is not None:
+                capture.release()
+        finally:
+            self._close_output()
+
+    def _loop(self, stop: threading.Event, on_frame: Callable[[EngineFrame], None]) -> None:
+        while not stop.is_set():
+            frame = self.step()
+            on_frame(frame)
+            if frame.status.camera is not LinkState.OK:
+                stop.wait(IDLE_WAIT_SECONDS)
 
     def _run_commands(self) -> None:
         while True:
@@ -153,18 +184,28 @@ class Engine:
         self._state.is_vanish_requested = True
 
     def _apply_settings(self, settings: Settings) -> None:
+        background = load_profile_background(self._state.profile, settings)
         previous = self._settings
         self._settings = settings
-        self._pipeline.background = load_profile_background(self._state.profile, settings)
-        if settings.timings != previous.timings:
-            self._state.timeline = EffectTimeline(settings.timings)
+        self._pipeline.background = background
+        self._state.timeline.timings = settings.timings
         is_new_size = (settings.width, settings.height) != (previous.width, previous.height)
+        if is_new_size:
+            self._restart_at_new_size()
         if is_new_size or settings.camera_index != previous.camera_index:
             self._release_capture()
             self._next_camera_attempt = float("-inf")
-        if is_new_size and self._pipeline.virtual_camera is not None:
+
+    def _restart_at_new_size(self) -> None:
+        self._state.dust = None
+        self._state.timeline = EffectTimeline(self._settings.timings)
+        self._preview = self._blank_preview()
+        if self._pipeline.virtual_camera is not None:
             self._close_output()
             self._start_sending()
+
+    def _blank_preview(self) -> Image:
+        return np.zeros((self._settings.height, self._settings.width, 3), dtype=np.uint8)
 
     def _read_image(self) -> Image | None:
         capture = self._capture or self._try_open_capture()
@@ -172,12 +213,11 @@ class Engine:
             return None
         captured = read_frame(capture)
         if captured is None:
-            logger.error(
-                "camera stopped returning frames; retrying every %.0f s", CAMERA_RETRY_SECONDS
-            )
+            self._report_camera_problem(CAMERA_LOST_DETAIL)
             self._release_capture()
             self._next_camera_attempt = self._now() + CAMERA_RETRY_SECONDS
             return None
+        self._camera_detail = CAMERA_OK_DETAIL
         return cover_resize(captured, self._settings.width, self._settings.height)
 
     def _try_open_capture(self) -> Capture | None:
@@ -190,13 +230,18 @@ class Engine:
                 settings.camera_index, settings.width, settings.height
             )
         except SetupError as error:
-            logger.warning("%s", error)
+            self._report_camera_problem(first_line(error))
         return self._capture
 
+    def _report_camera_problem(self, detail: str) -> None:
+        if detail != self._camera_detail:
+            logger.warning("camera: %s; retrying every %.0f s", detail, CAMERA_RETRY_SECONDS)
+        self._camera_detail = detail
+
     def _release_capture(self) -> None:
-        if self._capture is not None:
-            self._capture.release()
-            self._capture = None
+        capture, self._capture = self._capture, None
+        if capture is not None:
+            capture.release()
 
     def _start_sending(self) -> None:
         if self._pipeline.virtual_camera is not None:
@@ -207,7 +252,7 @@ class Engine:
             )
         except SetupError as error:
             self._sending = LinkState.MISSING
-            self._sending_detail = str(error).splitlines()[0]
+            self._sending_detail = first_line(error)
             logger.warning("%s", error)
             return
         self._sending = LinkState.OK
@@ -219,9 +264,9 @@ class Engine:
         self._sending_detail = SENDING_OFF_DETAIL
 
     def _close_output(self) -> None:
-        if self._pipeline.virtual_camera is not None:
-            close_virtual_camera(self._pipeline.virtual_camera)
-            self._pipeline.virtual_camera = None
+        virtual_camera, self._pipeline.virtual_camera = self._pipeline.virtual_camera, None
+        if virtual_camera is not None:
+            close_virtual_camera(virtual_camera)
 
     def _send(self, output: Image) -> None:
         virtual_camera = self._pipeline.virtual_camera
@@ -233,17 +278,30 @@ class Engine:
             logger.error("OBS Virtual Camera stopped taking frames: %s", error)
             self._close_output()
             self._sending = LinkState.MISSING
-            self._sending_detail = VIRTUAL_CAMERA_LOST_DETAIL
+            self._sending_detail = VIRTUAL_CAMERA_LOST_DETAIL.format(reason=first_line(error))
 
     def _status(self, camera: LinkState) -> EngineStatus:
         state = self._state
+        is_camera_ok = camera is LinkState.OK
         return EngineStatus(
             camera=camera,
-            camera_fps=state.clock.fps if camera is LinkState.OK else 0.0,
+            camera_detail=self._camera_detail,
+            camera_fps=state.clock.fps if is_camera_ok else 0.0,
             sending=self._sending,
             sending_detail=self._sending_detail,
             effect_state=state.timeline.at(state.clock.previous_ms).state,
             profile=state.profile,
-            is_hand_visible=camera is LinkState.OK and state.hand_count > 0,
+            is_hand_visible=is_camera_ok and state.hand_count > 0,
             snap_count=state.snaps.count,
         )
+
+    def _stopped_frame(self) -> EngineFrame:
+        stopped = replace(
+            self._status(LinkState.MISSING),
+            camera_detail=ENGINE_STOPPED_DETAIL,
+            sending=LinkState.MISSING,
+            sending_detail=ENGINE_STOPPED_DETAIL,
+            error=ENGINE_STOPPED_DETAIL,
+        )
+        dimmed = np.asarray(self._preview * LOST_CAMERA_BRIGHTNESS, dtype=np.uint8)
+        return EngineFrame(dimmed, stopped)

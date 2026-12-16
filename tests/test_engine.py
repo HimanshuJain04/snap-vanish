@@ -1,4 +1,5 @@
 import threading
+import time
 from pathlib import Path
 
 import cv2
@@ -10,6 +11,7 @@ from snap_vanish import app
 from snap_vanish.camera import Image
 from snap_vanish.engine import Engine, EngineFrame
 from snap_vanish.errors import SetupError
+from snap_vanish.hands import Hand
 from snap_vanish.link_state import LinkState
 from snap_vanish.session import mirror
 from snap_vanish.settings import Settings, read_last_profile
@@ -170,6 +172,7 @@ def test_camera_that_never_opens_retries_every_two_seconds() -> None:
     harness.engine.step()
 
     assert first.status.camera is LinkState.MISSING
+    assert "Could not open camera 0" in first.status.camera_detail
     assert first.preview.shape == (HEIGHT, WIDTH, 3)
     assert len(harness.opened) == 2
 
@@ -187,6 +190,7 @@ def test_virtual_camera_loss_stops_sending_without_stopping_engine() -> None:
 
     assert lost.status.sending is LinkState.MISSING
     assert "Quit OBS" in lost.status.sending_detail
+    assert "extension went away" in lost.status.sending_detail
     assert lost.status.camera is LinkState.OK
     assert output.is_closed
     assert len(output.sent) == 1
@@ -240,16 +244,99 @@ def test_apply_settings_with_new_camera_reopens_capture() -> None:
     assert harness.opened == [(0, WIDTH, HEIGHT), (1, WIDTH, HEIGHT)]
 
 
-def test_apply_settings_with_new_timings_changes_the_effect() -> None:
+def test_new_timings_mid_effect_keep_the_effect_running() -> None:
     harness = Harness([ScriptedCapture()])
     harness.engine.step()
-    timings = EffectTimings(dissolve_ms=1000)
+    harness.engine.vanish()
+    harness.engine.step()
+    timings = EffectTimings(dissolve_ms=60_000)
+
+    harness.engine.apply_settings(Settings(width=WIDTH, height=HEIGHT, timings=timings))
+    frame = harness.engine.step()
+
+    assert frame.status.effect_state is EffectState.DISSOLVING
+
+
+def test_new_timings_shorten_the_next_effect() -> None:
+    harness = Harness([ScriptedCapture()])
+    harness.engine.step()
+    timings = EffectTimings(dissolve_ms=1)
 
     harness.engine.apply_settings(Settings(width=WIDTH, height=HEIGHT, timings=timings))
     harness.engine.vanish()
     harness.engine.step()
+    time.sleep(0.01)
+    frame = harness.engine.step()
 
-    assert harness.engine.timings == timings
+    assert frame.status.effect_state is EffectState.GONE
+
+
+def test_new_size_mid_dissolve_returns_live_at_the_new_size() -> None:
+    harness = Harness([ScriptedCapture(), ScriptedCapture()])
+    harness.engine.set_sending(True)
+    harness.engine.step()
+    harness.engine.vanish()
+    harness.engine.step()
+
+    harness.engine.apply_settings(Settings(width=WIDTH // 2, height=HEIGHT // 2))
+    frame = harness.engine.step()
+
+    assert frame.status.effect_state is EffectState.LIVE
+    assert frame.preview.shape == (HEIGHT // 2, WIDTH // 2, 3)
+    assert harness.outputs[-1].sent[-1].shape == (HEIGHT // 2, WIDTH // 2, 3)
+
+
+def test_new_size_while_camera_is_lost_resizes_the_preview() -> None:
+    harness = Harness([])
+    harness.engine.step()
+
+    harness.engine.apply_settings(Settings(width=WIDTH // 2, height=HEIGHT // 2))
+    frame = harness.engine.step()
+
+    assert frame.preview.shape == (HEIGHT // 2, WIDTH // 2, 3)
+
+
+def test_unexpected_error_reports_a_stopped_engine_and_releases() -> None:
+    capture = ScriptedCapture()
+    harness = Harness([capture])
+    harness.engine.set_sending(True)
+
+    class ExplodingTracker:
+        def track(self, frame_bgr: Image, timestamp_ms: int) -> list[Hand]:
+            raise ValueError("model crashed")
+
+    harness.engine = Engine(
+        Settings(width=WIDTH, height=HEIGHT),
+        "meet",
+        ExplodingTracker(),
+        LeftHalfSegmenter(),
+        open_capture=harness.open_capture,
+        open_output=harness.open_output,
+        now=harness.clock,
+    )
+    harness.engine.set_sending(True)
+    frames: list[EngineFrame] = []
+
+    harness.engine.run(threading.Event(), frames.append)
+
+    assert frames[-1].status.camera is LinkState.MISSING
+    assert frames[-1].status.sending is LinkState.MISSING
+    assert "stopped after an error" in frames[-1].status.error
+    assert capture.is_released
+    assert harness.outputs[-1].is_closed
+
+
+def test_lost_camera_sends_the_background_to_meetings() -> None:
+    harness = Harness([ScriptedCapture(frame_count=1)])
+    harness.engine.set_sending(True)
+    harness.engine.step()
+
+    frame = harness.engine.step()
+
+    assert frame.status.camera is LinkState.MISSING
+    assert frame.status.sending is LinkState.OK
+    assert harness.outputs[0].sent[-1].shape == (HEIGHT, WIDTH, 3)
+    assert not np.array_equal(harness.outputs[0].sent[-1], harness.outputs[0].sent[0])
 
 
 def test_run_stops_and_releases_on_stop_event() -> None:
