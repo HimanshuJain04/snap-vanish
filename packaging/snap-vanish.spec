@@ -3,12 +3,15 @@ from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files
 
+from snap_vanish.models import APP_MODELS, MODELS_DIRECTORY
+from snap_vanish.paths import MODELS_FOLDER_NAME
+
 PACKAGING = Path(SPECPATH)
 ROOT = PACKAGING.parent
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 BUNDLE_IDENTIFIER = "io.github.himanshujain04.snapvanish"
 CAMERA_USAGE = "snap-vanish needs the camera to see your hand and cut you out of the background."
-MINIMUM_MACOS = "13.0"
+MINIMUM_MACOS = "15.0"
 UNUSED_QT_PARTS = (
     "QtWebEngine",
     "QtWebChannel",
@@ -32,6 +35,17 @@ UNUSED_QT_PARTS = (
     "QtQuickControls2Imagine",
     "QtDesigner",
     "QtHelp",
+    "VirtualKeyboard",
+    "virtualkeyboard",
+    "Scene2D",
+    "Scene3D",
+    "QtQuick/Pdf",
+    "libqpdf",
+    "quick3dprofiler",
+    "Controls/Material",
+    "Controls/Universal",
+    "Controls/Imagine",
+    "Controls/FluentWinUI3",
 )
 
 
@@ -40,7 +54,11 @@ def is_used(entry):
 
 
 datas = collect_data_files("snap_vanish")
-datas += [(str(model), "models") for model in sorted((ROOT / "models").glob("*")) if model.suffix in {".task", ".tflite"}]
+model_files = [MODELS_DIRECTORY / model.filename for model in APP_MODELS]
+missing_models = [str(path) for path in model_files if not path.is_file()]
+if missing_models:
+    raise SystemExit(f"missing models, run `uv run python -m snap_vanish.models`: {missing_models}")
+datas += [(str(path), MODELS_FOLDER_NAME) for path in model_files]
 datas += collect_data_files("mediapipe")
 
 analysis = Analysis(
@@ -70,6 +88,7 @@ app = BUNDLE(
     bundle_identifier=BUNDLE_IDENTIFIER,
     version=VERSION,
     info_plist={
+        "CFBundleVersion": VERSION,
         "CFBundleDisplayName": "snap-vanish",
         "NSCameraUsageDescription": CAMERA_USAGE,
         "NSPrincipalClass": "NSApplication",
