@@ -56,7 +56,7 @@ Item {
                 label: "Camera"
                 linkState: page.status.camera || ""
                 detail: page.status.cameraDetail || ""
-                isActionable: page.needsSetup(linkState) && !page.isStopped
+                isActionable: page.needsSetup(page.check("camera").state) && !page.isStopped
                 onClicked: if (isActionable) page.setupRequested()
             }
             StatusPill {
@@ -78,6 +78,7 @@ Item {
                 linkState: page.status.sending || ""
                 detail: page.status.sendingDetail || ""
                 isActionable: linkState === "off" && !page.isStopped
+                actionDescription: "Start sending"
                 onClicked: if (isActionable) page.bridge.setSending(true)
             }
         }

@@ -7,29 +7,68 @@ Item {
 
     required property var bridge
     readonly property var checks: bridge.checks
-    readonly property var requiredChecks: ["camera", "obs", "extension", "obsRunning"]
-    readonly property int doneCount: requiredChecks.filter((name) => state(name) === "ok").length
+    readonly property bool hasChecks: Object.keys(checks).length > 0
+    readonly property var stepStates: [checkState("camera"), checkState("obs"), checkState("extension"), obsClosedState()]
+    readonly property int doneCount: stepStates.filter((linkState) => linkState === "ok").length
+    readonly property int countedTotal: bridge.countedChecks.length
+    readonly property bool isAllSet: hasChecks && doneCount === countedTotal
+    signal studioRequested()
 
-    function state(name) {
+    onIsAllSetChanged: if (isAllSet) Accessible.announce(summary())
+
+    function checkState(name) {
         const check = checks[name]
         return check ? check.state : ""
     }
 
-    function detail(name) {
+    function checkDetail(name) {
         const check = checks[name]
         return check ? check.detail : ""
     }
 
+    function obsClosedState() {
+        if (checkState("obs") !== "ok" || checkState("extension") !== "ok")
+            return ""
+        return checkState("obsRunning")
+    }
+
+    function obsClosedDetail() {
+        if (checkState("obs") !== "ok")
+            return "Do this after step 2."
+        if (checkState("extension") !== "ok")
+            return "Quit OBS after step 3."
+        return checkDetail("obsRunning")
+    }
+
     function cameraActions() {
-        if (state("camera") === "warning")
+        if (checkState("camera") === "warning")
             return [{ "text": "Allow camera", "name": "requestCamera" }]
         return [{ "text": "Open camera privacy settings", "name": "cameraPrivacy" }]
     }
 
+    function extensionActions() {
+        if (checkState("extension") === "warning")
+            return [{ "text": "Open Login Items & Extensions", "name": "extensions" }]
+        return [{ "text": "Open OBS", "name": "openObs" }]
+    }
+
+    function extensionLines() {
+        const lines = [
+            "Open OBS and click Start Virtual Camera.",
+            "If macOS asks, allow it in System Settings > General > Login Items & Extensions.",
+            "Click Stop Virtual Camera, then quit OBS."
+        ]
+        if (checkState("extension") === "missing")
+            lines.push("If OBS says it could not find the virtual camera system process, restart your Mac and try again.")
+        return lines
+    }
+
     function summary() {
-        if (doneCount === requiredChecks.length)
-            return "All set. Pick OBS Virtual Camera as the camera in your meeting app."
-        return `${doneCount} of ${requiredChecks.length} steps done. Ticks update by themselves as you go.`
+        if (!hasChecks)
+            return "Checking your setup…"
+        if (isAllSet)
+            return "All set. Step 5 is up to you in your meeting app."
+        return `${doneCount} of ${countedTotal} checks pass. The ticks update by themselves as you go.`
     }
 
     function act(name) {
@@ -39,24 +78,45 @@ Item {
             bridge.openLink(name)
     }
 
-    Column {
+    function focusFirstStep() {
+        const steps = [cameraStep, obsStep, extensionStep, obsClosedStep]
+        const firstOpen = steps.find((step) => step.hasCheck && !step.isDone)
+        if (firstOpen)
+            firstOpen.focusFirstAction()
+        else
+            cameraStep.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    RowLayout {
         id: heading
         x: Theme.spacingLarge
         y: Theme.pageTopMargin
-        spacing: Theme.spacingSmall
+        width: Math.min(page.width - Theme.spacingLarge * 2, Theme.contentMaximumWidth)
+        spacing: Theme.spacing
 
-        Text {
-            text: "Setup"
-            color: Theme.text
-            font.pixelSize: Theme.titleSize
-            font.weight: Font.Bold
-            Accessible.role: Accessible.Heading
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSmall
+
+            Text {
+                text: "Setup"
+                color: Theme.text
+                font.pixelSize: Theme.titleSize
+                font.weight: Font.Bold
+                Accessible.role: Accessible.Heading
+            }
+            Text {
+                Layout.fillWidth: true
+                text: page.summary()
+                color: page.isAllSet ? Theme.ok : Theme.mutedText
+                font.pixelSize: Theme.bodySize
+                wrapMode: Text.Wrap
+            }
         }
-        Text {
-            text: page.summary()
-            color: page.doneCount === page.requiredChecks.length ? Theme.ok : Theme.mutedText
-            font.pixelSize: Theme.bodySize
-            Accessible.role: Accessible.StaticText
+        SecondaryButton {
+            visible: page.isAllSet
+            text: "Go to Studio"
+            onClicked: page.studioRequested()
         }
     }
 
@@ -78,52 +138,63 @@ Item {
             spacing: Theme.spacing
 
             SetupStep {
+                id: cameraStep
                 Layout.fillWidth: true
                 number: 1
                 title: "Allow camera access"
                 body: "snap-vanish needs the camera to see your hand and cut you out of the background."
-                linkState: page.state("camera")
-                detail: page.detail("camera")
+                linkState: page.checkState("camera")
+                detail: page.checkDetail("camera")
                 actions: page.cameraActions()
                 onActionTriggered: (name) => page.act(name)
             }
 
             SetupStep {
+                id: obsStep
                 Layout.fillWidth: true
                 number: 2
                 title: "Install OBS"
-                body: "Meeting apps see snap-vanish through OBS's virtual camera. OBS is free; version 30 or newer is needed."
-                linkState: page.state("obs")
-                detail: page.detail("obs")
+                body: "Meeting apps see snap-vanish through OBS's virtual camera. OBS is free. You need version 30 or newer."
+                linkState: page.checkState("obs")
+                detail: page.checkDetail("obs")
                 actions: [{ "text": "Download OBS", "name": "obsDownload" }]
                 onActionTriggered: (name) => page.act(name)
             }
 
             SetupStep {
+                id: extensionStep
                 Layout.fillWidth: true
                 number: 3
                 title: "Turn on the OBS Virtual Camera once"
-                body: "Open OBS and click Start Virtual Camera. If macOS asks, allow it in System Settings > General > Login Items & Extensions. Then click Stop Virtual Camera and quit OBS. If OBS says it could not find the virtual camera system process, restart your Mac."
-                linkState: page.state("extension")
-                detail: page.detail("extension")
-                actions: [{ "text": "Open Login Items & Extensions", "name": "extensions" }]
+                lines: page.extensionLines()
+                linkState: page.checkState("extension")
+                detail: page.checkDetail("extension")
+                actions: page.extensionActions()
                 onActionTriggered: (name) => page.act(name)
             }
 
             SetupStep {
+                id: obsClosedStep
                 Layout.fillWidth: true
                 number: 4
-                title: "Keep OBS closed while you use snap-vanish"
-                body: "OBS's own virtual camera fights snap-vanish for the same output, so quit OBS once step 3 is done."
-                linkState: page.state("obsRunning")
-                detail: page.detail("obsRunning")
+                title: "Quit OBS while you use snap-vanish"
+                body: "OBS's own virtual camera fights snap-vanish for the same output."
+                linkState: page.obsClosedState()
+                detail: page.obsClosedDetail()
             }
 
             SetupStep {
                 Layout.fillWidth: true
                 number: 5
                 title: "Pick the camera in your meeting app"
-                body: "Choose OBS Virtual Camera as the camera:\n• Meet: Settings > Video > Camera\n• Teams: Settings > Devices > Camera\n• Discord: User Settings > Voice & Video > Camera\n• Zoom: Settings > Video > Camera\n\nmacOS does not tell other apps whether a meeting app is using the camera, so this step has no tick."
+                isNumbered: false
+                body: "Keep snap-vanish open with Send to meetings on, then choose OBS Virtual Camera as the camera. If it is not in the list, quit and reopen the meeting app (or the browser, for Meet). macOS does not tell other apps whether a meeting app is using the camera, so this step has no tick."
+                lines: [
+                    "Meet: Settings > Video > Camera",
+                    "Teams: Settings > Devices > Camera",
+                    "Discord: User Settings > Voice & Video > Camera",
+                    "Zoom: Settings > Video > Camera"
+                ]
             }
 
             Item { Layout.preferredHeight: Theme.spacingLarge }

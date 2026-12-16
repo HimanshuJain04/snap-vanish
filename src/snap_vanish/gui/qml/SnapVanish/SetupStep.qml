@@ -7,6 +7,8 @@ Rectangle {
     property int number
     property string title
     property string body
+    property var lines: []
+    property bool isNumbered: true
     property string linkState
     property string detail
     property var actions: []
@@ -14,6 +16,7 @@ Rectangle {
 
     readonly property bool isDone: linkState === "ok"
     readonly property bool hasCheck: linkState.length > 0
+    property bool hasHadState: false
 
     function badgeColor() {
         if (!hasCheck)
@@ -27,15 +30,38 @@ Rectangle {
         return `${number}`
     }
 
+    function stateWord() {
+        if (!hasCheck)
+            return ""
+        return Theme.stateWords[linkState] || ""
+    }
+
+    function focusFirstAction() {
+        const button = actionRepeater.itemAt(0)
+        if (button && button.visible)
+            button.forceActiveFocus(Qt.TabFocusReason)
+        else
+            step.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    onLinkStateChanged: {
+        if (hasHadState && hasCheck)
+            Accessible.announce([`Step ${number}: ${stateWord()}`, detail].filter((part) => part.length > 0).join(". "))
+        hasHadState = hasCheck
+    }
+
     implicitHeight: row.implicitHeight + Theme.sectionPadding * 2
     radius: Theme.radiusLarge
     color: Theme.surface
     border.color: isDone ? Theme.tint(Theme.ok, Theme.tintBorderAlpha) : Theme.border
     border.width: Theme.borderWidth
+    activeFocusOnTab: true
     Accessible.role: Accessible.Grouping
-    Accessible.name: [`Step ${number}: ${title}`, hasCheck ? (Theme.stateWords[linkState] || "checking") : "", detail]
-        .filter((part) => part.length > 0).join(". ")
+    Accessible.name: [`Step ${number}: ${title}`, stateWord(), detail].filter((part) => part.length > 0).join(". ")
+    Accessible.description: [body, ...lines].filter((part) => part.length > 0).join(" ")
     Behavior on border.color { ColorAnimation { duration: Theme.duration(Theme.normal) } }
+
+    FocusRing { visible: step.activeFocus; cornerRadius: step.radius }
 
     RowLayout {
         id: row
@@ -49,6 +75,9 @@ Rectangle {
             implicitHeight: Theme.stepBadgeSize
             radius: width / 2
             color: step.badgeColor()
+            border.color: step.hasCheck ? "transparent" : Theme.switchOffBorder
+            border.width: Theme.borderWidth
+            Accessible.ignored: true
             Behavior on color { ColorAnimation { duration: Theme.duration(Theme.normal) } }
 
             Text {
@@ -71,7 +100,7 @@ Rectangle {
                 font.pixelSize: Theme.headingSize
                 font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
-                Accessible.role: Accessible.Heading
+                Accessible.ignored: true
             }
             Text {
                 Layout.fillWidth: true
@@ -81,15 +110,33 @@ Rectangle {
                 font.pixelSize: Theme.bodySize
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
+                Accessible.ignored: true
+            }
+            Repeater {
+                model: step.lines
+                Text {
+                    required property int index
+                    required property string modelData
+                    Layout.fillWidth: true
+                    leftPadding: Theme.spacing
+                    text: step.isNumbered ? `${index + 1}. ${modelData}` : `${Theme.bulletGlyph} ${modelData}`
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.bodySize
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    Accessible.ignored: true
+                }
             }
             Text {
                 Layout.fillWidth: true
                 visible: step.detail.length > 0
                 text: step.detail
-                color: step.isDone ? Theme.ok : Theme.stateColor(step.linkState)
+                color: Theme.stateColor(step.linkState)
                 font.pixelSize: Theme.labelSize
                 font.weight: Font.Medium
                 wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                Accessible.ignored: true
             }
             Flow {
                 Layout.fillWidth: true
@@ -97,6 +144,7 @@ Rectangle {
                 spacing: Theme.spacingSmall
 
                 Repeater {
+                    id: actionRepeater
                     model: step.actions
                     SecondaryButton {
                         required property var modelData

@@ -53,7 +53,7 @@ ApplicationWindow {
         delegate: Shortcut {
             required property int index
             sequence: `Ctrl+${index + 1}`
-            onActivated: window.currentPage = index
+            onActivated: window.goTo(index)
         }
     }
 
@@ -65,7 +65,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             pages: window.pages
             currentPage: window.currentPage
-            onPageChosen: (index) => window.currentPage = index
+            onPageChosen: (index) => window.goTo(index)
         }
 
         Item {
@@ -77,7 +77,10 @@ ApplicationWindow {
                 StudioPage {
                     anchors.fill: parent
                     bridge: window.bridge
-                    onSetupRequested: window.currentPage = window.setupPage
+                    onSetupRequested: {
+                        window.goTo(window.setupPage)
+                        setupView.focusFirstStep()
+                    }
                 }
             }
             PageSlot {
@@ -90,7 +93,12 @@ ApplicationWindow {
             }
             PageSlot {
                 pageIndex: window.setupPage
-                SetupPage { anchors.fill: parent; bridge: window.bridge }
+                SetupPage {
+                    id: setupView
+                    anchors.fill: parent
+                    bridge: window.bridge
+                    onStudioRequested: window.goTo(window.studioPage)
+                }
             }
 
             Toast {
@@ -103,14 +111,33 @@ ApplicationWindow {
 
     property bool hasChosenLaunchPage: false
 
+    function isSetupNeededAtLaunch() {
+        const checks = bridge.checks
+        const isReady = (name) => checks[name] && checks[name].state === "ok"
+        const isCameraWorking = bridge.status.camera === "ok"
+        return !isReady("obs") || !isReady("extension") || (!isReady("camera") && !isCameraWorking)
+    }
+
+    function chooseLaunchPage() {
+        const hasChecks = Object.keys(bridge.checks).length > 0
+        const hasCameraResult = bridge.status.camera !== undefined
+        if (hasChosenLaunchPage || !hasChecks || !hasCameraResult)
+            return
+        hasChosenLaunchPage = true
+        if (currentPage === studioPage && isSetupNeededAtLaunch())
+            currentPage = setupPage
+    }
+
+    function goTo(page) {
+        hasChosenLaunchPage = true
+        currentPage = page
+    }
+
     Connections {
         target: window.bridge
         enabled: !window.hasChosenLaunchPage
-        function onChecksChanged() {
-            window.hasChosenLaunchPage = true
-            if (window.bridge.isSetupNeeded)
-                window.currentPage = window.setupPage
-        }
+        function onChecksChanged() { window.chooseLaunchPage() }
+        function onStatusChanged() { window.chooseLaunchPage() }
     }
 
     Connections {
