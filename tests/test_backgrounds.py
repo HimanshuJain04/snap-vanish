@@ -142,3 +142,16 @@ def test_import_checks_the_file_header_not_its_name(tmp_path: Path) -> None:
 
     with pytest.raises(SetupError, match=UNREADABLE_PICTURE_MESSAGE):
         import_picture(source, tmp_path / "library")
+
+
+def test_same_picture_under_another_name_keeps_one_copy(tmp_path: Path) -> None:
+    library = tmp_path / "library"
+    first = write_picture(tmp_path / "beach.png")
+    renamed = tmp_path / "holiday.png"
+    renamed.write_bytes(first.read_bytes())
+
+    first_copy = import_picture(first, library)
+    second_copy = import_picture(renamed, library)
+
+    assert second_copy == first_copy
+    assert list(library.iterdir()) == [first_copy]

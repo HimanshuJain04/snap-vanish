@@ -52,9 +52,11 @@ def import_picture(source: Path, directory: Path = BACKGROUNDS_DIRECTORY) -> Pat
     suffix = source.suffix.lower()
     if suffix not in PICTURE_SUFFIXES or not has_picture_header(source):
         raise SetupError(f"Couldn't add {source.name}. {UNREADABLE_PICTURE_MESSAGE}.")
-    target = directory / f"{source.stem}-{compute_sha256(source)[:HASH_PREFIX_LENGTH]}{suffix}"
-    if target.is_file():
-        return target
+    content_hash = compute_sha256(source)[:HASH_PREFIX_LENGTH]
+    existing = sorted(directory.glob(f"*-{content_hash}{suffix}")) if directory.is_dir() else []
+    if existing:
+        return existing[0]
+    target = directory / f"{source.stem}-{content_hash}{suffix}"
     partial = target.with_name(f"{target.name}{PARTIAL_SUFFIX}")
     try:
         directory.mkdir(parents=True, exist_ok=True)
