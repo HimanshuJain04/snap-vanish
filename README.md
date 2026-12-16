@@ -1,7 +1,29 @@
 # snap-vanish
 Snap your fingers on camera and turn to dust in Meet, Zoom, Teams or Discord
 
-Work in progress. Right now the repo has two parts. The snap test is a camera window that draws your hand landmarks and flashes SNAP when it sees a finger snap. `snap-vanish` cuts you out over a background picture and sends that video to the OBS Virtual Camera, so meeting apps can use it. The dust effect comes next.
+Snap your fingers and your cutout breaks into drifting dust. The background shows for a few seconds, then you fade back in. Meeting apps see it through the OBS Virtual Camera.
+
+## Download the app
+
+Get `snap-vanish.dmg` from the [latest release](https://github.com/HimanshuJain04/snap-vanish/releases/latest). It needs a Mac with Apple Silicon and macOS 13 or newer.
+
+1. Open the `.dmg` and drag snap-vanish onto Applications.
+2. Open snap-vanish. macOS blocks it the first time because it is not signed by Apple. Open System Settings > Privacy & Security, scroll to the message about snap-vanish, and click Open Anyway.
+3. Allow camera access when macOS asks. Each new version asks again.
+4. Follow the Setup page. It checks each step live: camera access, OBS 30 or newer, turning the OBS Virtual Camera on once, quitting OBS, and picking OBS Virtual Camera in your meeting app.
+
+The app keeps its settings, pictures and `config.toml` in `~/Library/Application Support/snap-vanish` and its log in `~/Library/Logs/snap-vanish`.
+
+## Run from source
+
+macOS on Apple Silicon, [uv](https://docs.astral.sh/uv/) installed (`brew install uv`).
+
+```sh
+uv sync
+uv run snap-vanish-app
+```
+
+`uv run snap-vanish` runs the older terminal version with an OpenCV preview window. The rest of this README covers it and the tools behind the app.
 
 ## Setup
 
@@ -81,3 +103,11 @@ uv run pytest
 uv run ruff check && uv run ruff format --check
 uv run mypy
 ```
+
+## Building the app
+
+```sh
+./packaging/build_dmg.sh
+```
+
+This downloads the two models, builds `dist/snap-vanish.app` with PyInstaller (`packaging/snap-vanish.spec`) and wraps it in `dist/snap-vanish.dmg`. Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which builds the `.dmg` on a GitHub Apple Silicon runner and attaches it to a release. The tag must match `version` in `pyproject.toml`.
