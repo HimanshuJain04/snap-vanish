@@ -15,7 +15,7 @@ Rectangle {
     Row {
         id: row
         anchors.centerIn: parent
-        spacing: Theme.spacingTiny * 1.5
+        spacing: Theme.overlayChipGap
 
         Rectangle {
             visible: chip.hasDot

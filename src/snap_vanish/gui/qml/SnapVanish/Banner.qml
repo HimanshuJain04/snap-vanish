@@ -6,7 +6,7 @@ Rectangle {
     property string message
     property color tone: Theme.warning
 
-    implicitHeight: message.length > 0 ? content.implicitHeight + Theme.bannerPadding * 1.5 : 0
+    implicitHeight: message.length > 0 ? content.implicitHeight + Theme.bannerVerticalPadding * 2 : 0
     visible: message.length > 0
     radius: Theme.radiusMedium
     color: Theme.tint(tone, Theme.tintAlpha)
@@ -22,7 +22,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.leftMargin: Theme.bannerPadding
         anchors.rightMargin: Theme.bannerPadding
-        spacing: Theme.spacingSmall + Theme.spacingTiny / 2
+        spacing: Theme.bannerGap
 
         Rectangle {
             width: Theme.bannerDotSize

@@ -88,6 +88,12 @@ QtObject {
     readonly property int switchCaptionWidth: 240
     readonly property int bannerPadding: 14
     readonly property int bannerDotSize: 8
+    readonly property int bannerVerticalPadding: 10
+    readonly property int bannerGap: 10
+    readonly property int overlayChipGap: 6
+    readonly property int switchGap: 12
+    readonly property int switchHeight: 48
+    readonly property int textLineGap: 2
     readonly property int overlayChipHeight: 28
     readonly property int overlayChipPadding: 11
     readonly property int overlayDotSize: 7

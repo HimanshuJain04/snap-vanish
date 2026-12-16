@@ -9,9 +9,10 @@ AbstractButton {
     property string caption
 
     implicitWidth: layout.implicitWidth
-    implicitHeight: Math.max(layout.implicitHeight, Theme.vanishHeight)
+    implicitHeight: Math.max(layout.implicitHeight, Theme.switchHeight)
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
+    opacity: enabled ? 1 : Theme.disabledOpacity
     text: "Send to meetings"
     Accessible.name: text
     Accessible.description: caption
@@ -25,10 +26,10 @@ AbstractButton {
 
     contentItem: RowLayout {
         id: layout
-        spacing: Theme.spacingSmall + Theme.spacingTiny
+        spacing: Theme.switchGap
 
         ColumnLayout {
-            spacing: Theme.spacingTiny / 2
+            spacing: Theme.textLineGap
             Layout.alignment: Qt.AlignVCenter
 
             Text {

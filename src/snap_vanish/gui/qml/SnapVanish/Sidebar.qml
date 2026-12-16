@@ -9,6 +9,11 @@ Rectangle {
     signal pageChosen(int index)
 
     readonly property int logoParticleCount: 5
+    readonly property int logoGridSteps: 8
+    readonly property real logoParticleSizeRatio: 0.75
+    readonly property int logoParticleStartStep: 2
+    readonly property int logoParticleBaseStep: 3
+    readonly property real logoParticleRiseRatio: 0.75
 
     implicitWidth: Theme.sidebarWidth
     color: Theme.surface
@@ -47,14 +52,14 @@ Rectangle {
                 model: sidebar.logoParticleCount
                 Rectangle {
                     required property int index
-                    readonly property real step: Theme.logoSize / 8
-                    width: step * 0.75 + (index % 2)
+                    readonly property real step: Theme.logoSize / sidebar.logoGridSteps
+                    width: step * sidebar.logoParticleSizeRatio + (index % 2)
                     height: width
                     radius: width / 2
                     color: Theme.textOnAccent
                     opacity: 1 - (index + 1) / (sidebar.logoParticleCount + 1)
-                    x: step * 2 + index * step
-                    y: Theme.logoSize - step * 3 - index * step * 0.75
+                    x: step * (sidebar.logoParticleStartStep + index)
+                    y: Theme.logoSize - step * (sidebar.logoParticleBaseStep + index * sidebar.logoParticleRiseRatio)
                 }
             }
         }

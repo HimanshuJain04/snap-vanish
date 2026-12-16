@@ -1,11 +1,13 @@
+from dataclasses import replace
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
+from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
-from test_bridge import RecordingCommands
+from test_bridge import STATUS, RecordingCommands, frame_with
 
 from snap_vanish.gui.bridge import Bridge
 from snap_vanish.gui.main import (
@@ -15,6 +17,7 @@ from snap_vanish.gui.main import (
     load_settings_for_app,
     log_uncaught_error,
 )
+from snap_vanish.link_state import LinkState
 from snap_vanish.settings import Settings
 
 
@@ -73,3 +76,32 @@ def test_uncaught_errors_reach_the_log(caplog: pytest.LogCaptureFixture) -> None
 
     assert "boom" in caplog.text
     assert caplog.records[-1].levelname == "CRITICAL"
+
+
+def test_stopped_engine_is_reported_once_and_disables_sending_controls(
+    qt_application: QGuiApplication,
+) -> None:
+    engine = QQmlApplicationEngine()
+    bridge = Bridge(RecordingCommands())
+    assert create_window(engine, bridge)
+    root = engine.rootObjects()[0]
+
+    stopped = replace(
+        STATUS,
+        camera=LinkState.MISSING,
+        sending=LinkState.MISSING,
+        sending_detail="Something went wrong",
+        error="Something went wrong",
+    )
+    bridge.show_frame(frame_with(stopped))
+    qt_application.processEvents()
+    banner = root.findChild(QObject, "sendingBanner")
+    send_switch = root.findChild(QObject, "sendSwitch")
+    assert banner is not None
+    assert send_switch is not None
+    message = banner.property("message")
+    is_switch_enabled = send_switch.property("enabled")
+    close_window(engine)
+
+    assert message == ""
+    assert is_switch_enabled is False

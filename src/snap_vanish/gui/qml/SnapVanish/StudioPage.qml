@@ -8,18 +8,11 @@ Item {
     required property var bridge
     readonly property var status: bridge.status
     readonly property var checks: bridge.checks
-    readonly property bool isSendingBroken: status.sending === "missing"
+    readonly property bool isStopped: (status.error || "").length > 0
+    readonly property bool isSendingBroken: status.sending === "missing" && !isStopped
 
     function check(name) {
         return checks[name] || { "state": "", "detail": "" }
-    }
-
-    function obsCheck() {
-        const installed = check("obs")
-        const running = check("obsRunning")
-        if (installed.state === "ok" && running.state === "warning")
-            return running
-        return installed
     }
 
     Connections {
@@ -53,8 +46,8 @@ Item {
             }
             StatusPill {
                 label: "OBS"
-                linkState: page.obsCheck().state
-                detail: page.obsCheck().detail
+                linkState: page.check("obs").state
+                detail: page.check("obs").detail
             }
             StatusPill {
                 label: "Virtual camera"
@@ -65,7 +58,7 @@ Item {
                 label: "Meetings"
                 linkState: page.status.sending || ""
                 detail: page.status.sendingDetail || ""
-                isActionable: linkState === "off"
+                isActionable: linkState === "off" && !page.isStopped
                 onClicked: if (isActionable) page.bridge.setSending(true)
             }
         }
@@ -76,6 +69,7 @@ Item {
         }
 
         Banner {
+            objectName: "sendingBanner"
             Layout.fillWidth: true
             message: page.isSendingBroken ? page.status.sendingDetail : ""
             tone: Theme.danger
@@ -129,6 +123,7 @@ Item {
                 VanishButton {
                     id: vanishButton
                     enabled: preview.isCameraOk
+                    disabledReason: page.isStopped ? "snap-vanish stopped" : "Needs the camera"
                     onClicked: page.bridge.vanish()
                 }
 
@@ -137,6 +132,8 @@ Item {
 
             SendSwitch {
                 id: sendSwitch
+                objectName: "sendSwitch"
+                enabled: !page.isStopped
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 isOn: page.status.isSending || false

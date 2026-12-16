@@ -36,8 +36,8 @@ CAMERA_LOST_DETAIL = "The camera stopped sending pictures. Check the cable or qu
 SENDING_OFF_DETAIL = "Turn on to appear in meetings"
 SENDING_ON_DETAIL = "Sending to OBS Virtual Camera"
 VIRTUAL_CAMERA_LOST_DETAIL = (
-    "The virtual camera stopped taking frames ({reason}). Quit OBS if it is open, then switch "
-    "Send on again"
+    "The virtual camera stopped taking frames ({reason}). Quit OBS if it is open, then turn "
+    "Send to meetings on again"
 )
 ENGINE_STOPPED_DETAIL = "Something went wrong in the video engine. Quit and reopen snap-vanish"
 UNKNOWN_REASON = "no reason given"

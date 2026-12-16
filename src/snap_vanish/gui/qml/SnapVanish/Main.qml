@@ -85,7 +85,7 @@ ApplicationWindow {
             }
             PageSlot {
                 pageIndex: window.setupPage
-                PlaceholderPage { anchors.fill: parent; title: "Setup guide" }
+                PlaceholderPage { anchors.fill: parent; title: "Setup" }
             }
         }
     }

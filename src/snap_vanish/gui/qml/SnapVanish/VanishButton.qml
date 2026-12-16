@@ -8,10 +8,12 @@ AbstractButton {
     implicitHeight: Theme.vanishHeight
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
+    property string disabledReason: "Needs the camera"
+
     text: "Vanish"
     opacity: enabled ? 1 : Theme.disabledOpacity
     Accessible.name: text
-    Accessible.description: enabled ? "Turns you to dust, same as a snap" : "Needs the camera"
+    Accessible.description: enabled ? "Turns you to dust, same as a snap" : disabledReason
 
     function ripple() {
         if (!Theme.isReducedMotion)

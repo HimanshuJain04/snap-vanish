@@ -93,7 +93,7 @@ Rectangle {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.duration(Theme.normal) } }
         Accessible.role: Accessible.AlertMessage
-        Accessible.name: `${panel.overlayTitle()}. ${panel.overlayBody()}`
+        Accessible.name: [panel.overlayTitle(), panel.overlayBody()].filter((part) => part.length > 0).join(". ")
 
         Column {
             anchors.centerIn: parent

@@ -8,15 +8,15 @@ AbstractButton {
     property string linkState
     property string detail
     property bool isActionable: false
-    property string previousState
+    property bool hasHadState: false
 
     readonly property string stateWord: Theme.stateWords[linkState] || "checking"
 
     implicitHeight: Theme.pillHeight
     implicitWidth: row.implicitWidth + Theme.pillPadding * 2
     hoverEnabled: true
-    focusPolicy: isActionable ? Qt.StrongFocus : Qt.NoFocus
-    Accessible.name: `${label}: ${stateWord}. ${detail}`
+    focusPolicy: Qt.StrongFocus
+    Accessible.name: [`${label}: ${stateWord}`, detail].filter((part) => part.length > 0).join(". ")
     Accessible.role: isActionable ? Accessible.Button : Accessible.StaticText
 
     ToolTip.visible: (hovered || visualFocus) && detail.length > 0
@@ -24,9 +24,9 @@ AbstractButton {
     ToolTip.text: detail
 
     onLinkStateChanged: {
-        if (previousState.length > 0 && !Theme.isReducedMotion)
+        if (hasHadState && !Theme.isReducedMotion)
             pulse.restart()
-        previousState = linkState
+        hasHadState = linkState.length > 0
     }
 
     background: Rectangle {
