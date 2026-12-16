@@ -169,6 +169,7 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
                 "the engine did not stop within %.0f s; leaving its models open until exit",
                 WORKER_STOP_SECONDS,
             )
+            checks.shutdown()
             stack.pop_all()
         return exit_code
 

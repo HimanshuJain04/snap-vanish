@@ -198,3 +198,26 @@ def test_open_link_opens_the_named_page(
     bridge.openLink("unknown")
 
     assert opened == ["https://obsproject.com/download"]
+
+
+def test_open_obs_link_opens_the_obs_app(
+    qt_application: QGuiApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[str] = []
+
+    def record(url: QUrl) -> bool:
+        opened.append(url.toLocalFile())
+        return True
+
+    monkeypatch.setattr("snap_vanish.gui.bridge.QDesktopServices.openUrl", record)
+    bridge, _ = make_bridge()
+
+    bridge.openLink("openObs")
+
+    assert opened == ["/Applications/OBS.app"]
+
+
+def test_counted_setup_checks_reach_qml(qt_application: QGuiApplication) -> None:
+    bridge, _ = make_bridge()
+
+    assert bridge.property("countedChecks") == ["camera", "obs", "extension", "obsRunning"]

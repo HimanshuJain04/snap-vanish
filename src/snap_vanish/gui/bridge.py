@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
-from PySide6.QtCore import Property, QCameraPermission, QObject, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QCameraPermission, QObject, QPermission, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtMultimedia import QVideoSink
 
@@ -12,14 +12,16 @@ from snap_vanish.gui.frames import to_video_frame
 from snap_vanish.link_state import LinkState
 from snap_vanish.paths import LOG_DIRECTORY
 from snap_vanish.settings import PROFILE_NAMES, PROFILE_TITLES
-from snap_vanish.setup_checks import CheckResult
+from snap_vanish.setup_checks import OBS_APP_CANDIDATES, CheckResult
 
 SETUP_LINKS = {
-    "cameraPrivacy": "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
-    "obsDownload": "https://obsproject.com/download",
-    "extensions": "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
+    "cameraPrivacy": QUrl("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"),
+    "obsDownload": QUrl("https://obsproject.com/download"),
+    "extensions": QUrl("x-apple.systempreferences:com.apple.LoginItems-Settings.extension"),
+    "openObs": QUrl.fromLocalFile(str(OBS_APP_CANDIDATES[0])),
 }
 REQUIRED_CHECKS = ("camera", "obs", "extension")
+COUNTED_CHECKS = (*REQUIRED_CHECKS, "obsRunning")
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +118,9 @@ class Bridge(QObject):
             for name in REQUIRED_CHECKS
         )
 
+    def _get_counted_checks(self) -> list[str]:
+        return list(COUNTED_CHECKS)
+
     def _get_is_reduced_motion(self) -> bool:
         return self._is_reduced_motion
 
@@ -128,6 +133,7 @@ class Bridge(QObject):
     profiles = Property(list, _get_profiles, constant=True)
     isReducedMotion = Property(bool, _get_is_reduced_motion, constant=True)
     isSetupNeeded = Property(bool, _get_is_setup_needed, notify=checksChanged)
+    countedChecks = Property(list, _get_counted_checks, constant=True)
 
     @Slot()
     def vanish(self) -> None:
@@ -147,7 +153,7 @@ class Bridge(QObject):
         if link is None:
             logger.warning("no setup link named %s", name)
             return
-        QDesktopServices.openUrl(QUrl(link))
+        QDesktopServices.openUrl(link)
 
     @Slot()
     def requestCameraAccess(self) -> None:
@@ -156,7 +162,9 @@ class Bridge(QObject):
             return
         application.requestPermission(QCameraPermission(), self, self._camera_answered)
 
-    def _camera_answered(self, permission: QCameraPermission) -> None:
+    def _camera_answered(self, permission: QPermission) -> None:
+        if permission.status() == Qt.PermissionStatus.Denied:
+            self.openLink("cameraPrivacy")
         if self._check_scheduler is not None:
             self._check_scheduler.refresh()
 

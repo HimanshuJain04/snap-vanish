@@ -1,6 +1,6 @@
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, ItemsView, Iterator, Mapping
 
 import pytest
 from PySide6.QtCore import Qt
@@ -16,6 +16,7 @@ from snap_vanish.link_state import LinkState
 from snap_vanish.setup_checks import CheckResult
 
 WAIT_SECONDS = 2.0
+SETTLE_SECONDS = 0.2
 
 
 def wait_for(application: QGuiApplication, condition: Callable[[], object]) -> None:
@@ -128,3 +129,62 @@ def test_camera_permission_grades(
     result = grade_camera_permission(permission, is_camera_working)
 
     assert result == CheckResult(state, detail)
+
+
+def test_shutdown_does_not_wait_for_a_slow_check(qt_application: QGuiApplication) -> None:
+    release = threading.Event()
+
+    def slow() -> CheckResult:
+        release.wait(WAIT_SECONDS)
+        return ok("done")
+
+    runner = CheckRunner({"obs": slow}, camera=lambda: ok("Camera is working"))
+    runner.refresh()
+    started = time.monotonic()
+
+    runner.shutdown()
+    elapsed = time.monotonic() - started
+    release.set()
+
+    assert elapsed < WAIT_SECONDS / 4
+
+
+class ChecksThatFailOnce(Mapping[str, Callable[[], CheckResult]]):
+    def __init__(self) -> None:
+        self.checks: dict[str, Callable[[], CheckResult]] = {"obs": lambda: ok("on")}
+        self.has_failed = False
+
+    def __getitem__(self, name: str) -> Callable[[], CheckResult]:
+        return self.checks[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.checks)
+
+    def __len__(self) -> int:
+        return len(self.checks)
+
+    def items(self) -> ItemsView[str, Callable[[], CheckResult]]:
+        if not self.has_failed:
+            self.has_failed = True
+            raise RuntimeError("cannot list checks")
+        return self.checks.items()
+
+
+def test_a_failed_run_is_logged_and_does_not_stop_later_runs(
+    qt_application: QGuiApplication, caplog: pytest.LogCaptureFixture
+) -> None:
+    runner = CheckRunner(ChecksThatFailOnce(), camera=lambda: ok("Camera is working"))
+    runner.refresh()
+    wait_for(qt_application, lambda: "setup checks failed" in caplog.text)
+    settle_deadline = time.monotonic() + SETTLE_SECONDS
+    while time.monotonic() < settle_deadline:
+        qt_application.processEvents()
+    results: list[dict[str, CheckResult]] = []
+    runner.updated.connect(results.append)
+
+    runner.refresh()
+    wait_for(qt_application, lambda: results)
+
+    assert "setup checks failed" in caplog.text
+    assert results
+    runner.shutdown()
