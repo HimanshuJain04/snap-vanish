@@ -127,7 +127,7 @@ Item {
                     onClicked: page.bridge.vanish()
                 }
 
-                Item { width: Theme.handIconSize; height: 1 }
+                Item { width: Theme.handIconSize; height: Theme.borderWidth }
             }
 
             SendSwitch {

@@ -117,7 +117,7 @@ Rectangle {
                 font.pixelSize: Theme.bodySize
                 wrapMode: Text.Wrap
             }
-            Item { width: 1; height: Theme.spacingSmall; visible: panel.isStopped }
+            Item { width: Theme.borderWidth; height: Theme.spacingSmall; visible: panel.isStopped }
             SecondaryButton {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: panel.isStopped
