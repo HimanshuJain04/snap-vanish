@@ -120,7 +120,7 @@ AbstractButton {
 
             AbstractButton {
                 id: removeButton
-                visible: tile.isRemovable && (tile.hovered || hovered)
+                visible: tile.isRemovable && (tile.hovered || hovered || tile.visualFocus)
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: Theme.spacingSmall

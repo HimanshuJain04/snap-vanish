@@ -65,9 +65,10 @@ Rectangle {
         onTriggered: toast.close()
     }
 
-    HoverHandler {
-        onHoveredChanged: toast.isPaused = hovered
-    }
+    readonly property bool isHeld: hoverHandler.hovered || undoButton.activeFocus || dismissButton.activeFocus
+    onIsHeldChanged: isPaused = isHeld
+
+    HoverHandler { id: hoverHandler }
 
     Row {
         id: row
@@ -83,12 +84,14 @@ Rectangle {
             wrapMode: Text.Wrap
         }
         SecondaryButton {
+            id: undoButton
             anchors.verticalCenter: parent.verticalCenter
             visible: toast.canUndo
             text: "Undo"
             onClicked: toast.undo()
         }
         SecondaryButton {
+            id: dismissButton
             anchors.verticalCenter: parent.verticalCenter
             text: Theme.removeGlyph
             Accessible.name: "Dismiss"

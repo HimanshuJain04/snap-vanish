@@ -5,6 +5,7 @@ Column {
     id: chips
 
     property string label
+    property string accessibleName
     property var options: []
     property var current
     property bool isWrapping: false
@@ -23,7 +24,7 @@ Column {
 
     spacing: Theme.spacingSmall
     Accessible.role: Accessible.Grouping
-    Accessible.name: label
+    Accessible.name: accessibleName || label
 
     Text {
         id: labelText
