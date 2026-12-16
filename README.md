@@ -110,4 +110,4 @@ uv run mypy
 ./packaging/build_dmg.sh
 ```
 
-This downloads the two models, builds `dist/snap-vanish.app` with PyInstaller (`packaging/snap-vanish.spec`) and wraps it in `dist/snap-vanish.dmg`. Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which builds the `.dmg` on a GitHub Apple Silicon runner and attaches it to a release. The tag must match `version` in `pyproject.toml`.
+This downloads the two models, builds `dist/snap-vanish.app` with PyInstaller (`packaging/snap-vanish.spec`) and wraps it in `dist/snap-vanish.dmg`. `./packaging/smoke_test.sh` then launches the built app for 20 seconds with a stand-in camera and fails if it quits or logs an error. Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml`, which builds the `.dmg` on a GitHub Apple Silicon runner and attaches it to a release. The tag must match `version` in `pyproject.toml`.

@@ -24,8 +24,14 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$version"
       - name: Run the tests
         run: uv run pytest -q
+      - name: Check types
+        run: uv run mypy
+      - name: Lint
+        run: uv run ruff check
       - name: Build the app and the dmg
         run: ./packaging/build_dmg.sh
+      - name: Launch the built app
+        run: ./packaging/smoke_test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: snap-vanish-dmg
