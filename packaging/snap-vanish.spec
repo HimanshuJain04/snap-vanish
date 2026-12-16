@@ -1,7 +1,7 @@
 import tomllib
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, copy_metadata
 
 from snap_vanish.models import APP_MODELS, MODELS_DIRECTORY
 from snap_vanish.paths import MODELS_FOLDER_NAME
@@ -60,6 +60,7 @@ if missing_models:
     raise SystemExit(f"missing models, run `uv run python -m snap_vanish.models`: {missing_models}")
 datas += [(str(path), MODELS_FOLDER_NAME) for path in model_files]
 datas += collect_data_files("mediapipe")
+datas += copy_metadata("snap-vanish")
 
 analysis = Analysis(
     [str(PACKAGING / "launch.py")],

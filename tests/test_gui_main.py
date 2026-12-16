@@ -1,3 +1,4 @@
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -18,9 +19,11 @@ from snap_vanish.gui.main import (
     log_uncaught_error,
 )
 from snap_vanish.gui.preferences import Preferences
+from snap_vanish.gui.updates import Updates
 from snap_vanish.link_state import LinkState
 from snap_vanish.settings import Settings
 from snap_vanish.setup_checks import CheckResult
+from snap_vanish.updates import CheckProblem, Release, UpdateCheckResult
 
 
 def test_bad_config_opens_with_defaults_and_warning(tmp_path: Path) -> None:
@@ -45,6 +48,7 @@ def test_good_config_has_no_warning(tmp_path: Path) -> None:
 
 
 STUDIO_PAGE = 0
+UPDATE_WAIT_SECONDS = 2.0
 SETTINGS_PAGE = 2
 SETUP_PAGE = 3
 
@@ -67,8 +71,11 @@ def test_main_qml_loads_without_warnings(qt_application: QGuiApplication, tmp_pa
     bridge = Bridge(RecordingCommands(), "bad config")
 
     preferences = make_preferences(tmp_path)
+    updates = Updates(
+        fetch=lambda: UpdateCheckResult(release=None, problem=CheckProblem.NETWORK), current="0.2.0"
+    )
 
-    is_loaded = create_window(engine, bridge, preferences)
+    is_loaded = create_window(engine, bridge, preferences, updates)
     qt_application.processEvents()
     close_window(engine)
 
@@ -104,7 +111,10 @@ def test_stopped_engine_is_reported_once_and_disables_sending_controls(
     engine = QQmlApplicationEngine()
     bridge = Bridge(RecordingCommands())
     preferences = make_preferences(tmp_path)
-    assert create_window(engine, bridge, preferences)
+    updates = Updates(
+        fetch=lambda: UpdateCheckResult(release=None, problem=CheckProblem.NETWORK), current="0.2.0"
+    )
+    assert create_window(engine, bridge, preferences, updates)
     root = engine.rootObjects()[0]
 
     stopped = replace(
@@ -138,7 +148,10 @@ def open_window_with_checks(
     engine = QQmlApplicationEngine()
     bridge = Bridge(RecordingCommands())
     preferences = make_preferences(tmp_path)
-    assert create_window(engine, bridge, preferences)
+    updates = Updates(
+        fetch=lambda: UpdateCheckResult(release=None, problem=CheckProblem.NETWORK), current="0.2.0"
+    )
+    assert create_window(engine, bridge, preferences, updates)
     root = engine.rootObjects()[0]
     if page_before is not None:
         QMetaObject.invokeMethod(root, "goTo", Q_ARG("QVariant", page_before))
@@ -198,3 +211,37 @@ def test_launch_rule_leaves_a_page_the_user_already_chose(
     )
 
     assert page == SETTINGS_PAGE
+
+
+NEWER_RELEASE = Release(
+    version="0.3.0",
+    page_url="https://github.com/HimanshuJain04/snap-vanish/releases/tag/v0.3.0",
+    download_url="https://github.com/HimanshuJain04/snap-vanish/releases/download/v0.3.0/snap-vanish.dmg",
+)
+
+
+@pytest.mark.parametrize(("current", "is_shown"), [("0.2.0", True), ("0.3.0", False)])
+def test_update_banner_shows_only_for_a_newer_release(
+    qt_application: QGuiApplication, tmp_path: Path, current: str, is_shown: bool
+) -> None:
+    engine = QQmlApplicationEngine()
+    bridge = Bridge(RecordingCommands())
+    preferences = make_preferences(tmp_path)
+    updates = Updates(
+        fetch=lambda: UpdateCheckResult(release=NEWER_RELEASE, problem=None), current=current
+    )
+    assert create_window(engine, bridge, preferences, updates)
+    root = engine.rootObjects()[0]
+
+    updates.check()
+    deadline = time.monotonic() + UPDATE_WAIT_SECONDS
+    while updates.property("isChecking") and time.monotonic() < deadline:
+        qt_application.processEvents()
+    qt_application.processEvents()
+    banner = root.findChild(QObject, "updateBanner")
+    assert banner is not None
+    is_visible = banner.property("visible")
+    close_window(engine)
+    updates.shutdown()
+
+    assert is_visible is is_shown

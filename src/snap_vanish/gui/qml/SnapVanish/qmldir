@@ -24,3 +24,4 @@ FocusScroller 1.0 FocusScroller.qml
 AddPictureTile 1.0 AddPictureTile.qml
 SetupStep 1.0 SetupStep.qml
 SetupPage 1.0 SetupPage.qml
+UpdateBanner 1.0 UpdateBanner.qml

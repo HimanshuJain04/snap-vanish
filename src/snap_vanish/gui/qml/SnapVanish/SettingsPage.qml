@@ -6,6 +6,7 @@ Item {
     id: page
 
     required property var preferences
+    required property var updates
     readonly property var settings: preferences.settings
     readonly property var limits: preferences.limits
     readonly property var resolutionOptions: [
@@ -132,6 +133,34 @@ Item {
                     text: "Send to meetings when snap-vanish opens"
                     isOn: page.settings.sendOnLaunch
                     onClicked: page.preferences.updateSetting("sendOnLaunch", !isOn)
+                }
+            }
+
+            SettingsSection {
+                Layout.fillWidth: true
+                title: "Updates"
+
+                Text {
+                    Layout.fillWidth: true
+                    text: `You have snap-vanish ${page.updates.currentVersion}. ${page.updates.status}`
+                    color: page.updates.newVersion.length > 0 ? Theme.accent : Theme.mutedText
+                    font.pixelSize: Theme.bodySize
+                    wrapMode: Text.Wrap
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.spacingSmall
+
+                    SecondaryButton {
+                        text: "Check for updates"
+                        enabled: !page.updates.isChecking
+                        onClicked: page.updates.check()
+                    }
+                    SecondaryButton {
+                        visible: page.updates.newVersion.length > 0
+                        text: `Download ${page.updates.newVersion}`
+                        onClicked: page.updates.openDownload()
+                    }
                 }
             }
 

@@ -8,6 +8,7 @@ ApplicationWindow {
 
     required property var bridge
     required property var preferences
+    required property var updates
     property int currentPage: studioPage
     readonly property int studioPage: 0
     readonly property int backgroundsPage: 1
@@ -68,43 +69,54 @@ ApplicationWindow {
             onPageChosen: (index) => window.goTo(index)
         }
 
-        Item {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            spacing: 0
 
-            PageSlot {
-                pageIndex: window.studioPage
-                StudioPage {
-                    anchors.fill: parent
-                    bridge: window.bridge
-                    onSetupRequested: {
-                        window.goTo(window.setupPage)
-                        setupView.focusFirstStep()
+            UpdateBanner {
+                Layout.fillWidth: true
+                updates: window.updates
+            }
+
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                PageSlot {
+                    pageIndex: window.studioPage
+                    StudioPage {
+                        anchors.fill: parent
+                        bridge: window.bridge
+                        onSetupRequested: {
+                            window.goTo(window.setupPage)
+                            setupView.focusFirstStep()
+                        }
                     }
                 }
-            }
-            PageSlot {
-                pageIndex: window.backgroundsPage
-                BackgroundsPage { anchors.fill: parent; bridge: window.bridge; preferences: window.preferences }
-            }
-            PageSlot {
-                pageIndex: window.settingsPage
-                SettingsPage { anchors.fill: parent; preferences: window.preferences }
-            }
-            PageSlot {
-                pageIndex: window.setupPage
-                SetupPage {
-                    id: setupView
-                    anchors.fill: parent
-                    bridge: window.bridge
-                    onStudioRequested: window.goTo(window.studioPage)
+                PageSlot {
+                    pageIndex: window.backgroundsPage
+                    BackgroundsPage { anchors.fill: parent; bridge: window.bridge; preferences: window.preferences }
                 }
-            }
+                PageSlot {
+                    pageIndex: window.settingsPage
+                    SettingsPage { anchors.fill: parent; preferences: window.preferences; updates: window.updates }
+                }
+                PageSlot {
+                    pageIndex: window.setupPage
+                    SetupPage {
+                        id: setupView
+                        anchors.fill: parent
+                        bridge: window.bridge
+                        onStudioRequested: window.goTo(window.studioPage)
+                    }
+                }
 
-            Toast {
-                id: toast
-                onUndoRequested: window.preferences.undoRemoval()
-                onDismissed: (wasUndoable) => { if (wasUndoable) window.preferences.finishRemoval() }
+                Toast {
+                    id: toast
+                    onUndoRequested: window.preferences.undoRemoval()
+                    onDismissed: (wasUndoable) => { if (wasUndoable) window.preferences.finishRemoval() }
+                }
             }
         }
     }
