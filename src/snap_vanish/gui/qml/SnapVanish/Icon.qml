@@ -5,10 +5,10 @@ Canvas {
 
     property string name
     property color color: Theme.mutedText
-    property real lineWidth: 1.8
+    property real lineWidth: Theme.iconLineWidth
 
-    implicitWidth: 22
-    implicitHeight: 22
+    implicitWidth: Theme.iconSize
+    implicitHeight: Theme.iconSize
 
     onColorChanged: requestPaint()
     onNameChanged: requestPaint()

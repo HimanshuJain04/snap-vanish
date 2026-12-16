@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 Item {
@@ -7,21 +8,18 @@ Item {
     required property var bridge
     readonly property var status: bridge.status
     readonly property var checks: bridge.checks
-    signal setupRequested()
+    readonly property bool isSendingBroken: status.sending === "missing"
 
-    function checkState(name) {
-        const check = checks[name]
-        return check ? check.state : ""
+    function check(name) {
+        return checks[name] || { "state": "", "detail": "" }
     }
 
-    function checkDetail(name) {
-        const check = checks[name]
-        return check ? check.detail : ""
-    }
-
-    function openSetupUnlessOk(linkState) {
-        if (linkState !== "ok")
-            page.setupRequested()
+    function obsCheck() {
+        const installed = check("obs")
+        const running = check("obsRunning")
+        if (installed.state === "ok" && running.state === "warning")
+            return running
+        return installed
     }
 
     Connections {
@@ -32,7 +30,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.spacingLarge
-        anchors.topMargin: Theme.spacingLarge + 12
+        anchors.topMargin: Theme.pageTopMargin
         spacing: Theme.spacing
 
         RowLayout {
@@ -45,31 +43,30 @@ Item {
                 font.pixelSize: Theme.titleSize
                 font.weight: Font.Bold
                 Layout.rightMargin: Theme.spacing
+                Accessible.role: Accessible.Heading
             }
             Item { Layout.fillWidth: true }
             StatusPill {
                 label: "Camera"
                 linkState: page.status.camera || ""
                 detail: page.status.cameraDetail || ""
-                onClicked: page.openSetupUnlessOk(linkState)
             }
             StatusPill {
                 label: "OBS"
-                linkState: page.checkState("obs")
-                detail: page.checkDetail("obs")
-                onClicked: page.openSetupUnlessOk(linkState)
+                linkState: page.obsCheck().state
+                detail: page.obsCheck().detail
             }
             StatusPill {
                 label: "Virtual camera"
-                linkState: page.checkState("extension")
-                detail: page.checkDetail("extension")
-                onClicked: page.openSetupUnlessOk(linkState)
+                linkState: page.check("extension").state
+                detail: page.check("extension").detail
             }
             StatusPill {
-                label: "Live in meetings"
+                label: "Meetings"
                 linkState: page.status.sending || ""
                 detail: page.status.sendingDetail || ""
-                onClicked: page.openSetupUnlessOk(linkState)
+                isActionable: linkState === "off"
+                onClicked: if (isActionable) page.bridge.setSending(true)
             }
         }
 
@@ -80,7 +77,7 @@ Item {
 
         Banner {
             Layout.fillWidth: true
-            message: page.status.error || ""
+            message: page.isSendingBroken ? page.status.sendingDetail : ""
             tone: Theme.danger
         }
 
@@ -89,43 +86,61 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             status: page.status
-            onSetupRequested: page.setupRequested()
+            onOpenLogRequested: page.bridge.openLogFolder()
             Component.onCompleted: page.bridge.attachVideoSink(preview.videoSink)
         }
 
-        RowLayout {
+        Item {
             Layout.fillWidth: true
-            spacing: Theme.spacing
+            implicitHeight: Math.max(chips.implicitHeight, vanishRow.implicitHeight, sendSwitch.implicitHeight)
 
             ProfileChips {
+                id: chips
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
                 profiles: page.bridge.profiles
                 current: page.status.profile || ""
                 onChosen: (name) => page.bridge.switchProfile(name)
             }
 
-            Item { Layout.fillWidth: true }
+            Row {
+                id: vanishRow
+                anchors.centerIn: parent
+                spacing: Theme.spacing
 
-            Icon {
-                name: "hand"
-                implicitWidth: 26
-                implicitHeight: 26
-                color: page.status.isHandVisible ? Theme.accent : Theme.faintText
-                opacity: page.status.isHandVisible ? 1 : 0.6
-                Accessible.name: page.status.isHandVisible ? "Hand seen" : "No hand seen"
-                Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+                Icon {
+                    id: hand
+                    readonly property bool isSeen: page.status.isHandVisible || false
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "hand"
+                    implicitWidth: Theme.handIconSize
+                    implicitHeight: Theme.handIconSize
+                    color: isSeen ? Theme.accent : Theme.faintText
+                    Accessible.role: Accessible.Indicator
+                    Accessible.name: isSeen ? "Hand in view" : "No hand in view"
+                    ToolTip.visible: handHover.hovered
+                    ToolTip.delay: Theme.tooltipDelay
+                    ToolTip.text: isSeen ? "Hand in view. Snap to vanish" : "Show your hand to snap"
+                    Behavior on color { ColorAnimation { duration: Theme.duration(Theme.normal) } }
+
+                    HoverHandler { id: handHover }
+                }
+
+                VanishButton {
+                    id: vanishButton
+                    enabled: preview.isCameraOk
+                    onClicked: page.bridge.vanish()
+                }
+
+                Item { width: Theme.handIconSize; height: 1 }
             }
-
-            VanishButton {
-                id: vanishButton
-                enabled: page.status.camera === "ok"
-                onClicked: page.bridge.vanish()
-            }
-
-            Item { Layout.fillWidth: true }
 
             SendSwitch {
+                id: sendSwitch
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
                 isOn: page.status.isSending || false
-                detail: page.status.sendingDetail || ""
+                caption: page.isSendingBroken ? "" : (page.status.sendingDetail || "")
                 onClicked: page.bridge.setSending(!isOn)
             }
         }

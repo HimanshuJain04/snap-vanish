@@ -1,65 +1,73 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
 AbstractButton {
     id: control
 
     property bool isOn: false
-    property string detail
+    property string caption
 
-    implicitWidth: 230
-    implicitHeight: 48
+    implicitWidth: layout.implicitWidth
+    implicitHeight: Math.max(layout.implicitHeight, Theme.vanishHeight)
     hoverEnabled: true
+    focusPolicy: Qt.StrongFocus
     text: "Send to meetings"
     Accessible.name: text
+    Accessible.description: caption
     Accessible.role: Accessible.CheckBox
+    Accessible.checkable: true
     Accessible.checked: isOn
 
-    contentItem: Item {
-        Rectangle {
-            id: track
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            width: 44
-            height: 26
-            radius: height / 2
-            color: control.isOn ? Theme.accent : Theme.raised
-            border.color: control.isOn ? Theme.accent : Theme.border
-            border.width: 1
-            Behavior on color { ColorAnimation { duration: Theme.fast } }
+    background: Item {
+        FocusRing { visible: control.visualFocus; cornerRadius: Theme.radiusMedium }
+    }
 
-            Rectangle {
-                width: 20
-                height: 20
-                radius: 10
-                anchors.verticalCenter: parent.verticalCenter
-                x: control.isOn ? parent.width - width - 3 : 3
-                color: control.isOn ? Theme.textOnAccent : Theme.mutedText
-                Behavior on x { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
-            }
-        }
+    contentItem: RowLayout {
+        id: layout
+        spacing: Theme.spacingSmall + Theme.spacingTiny
 
-        Column {
-            anchors.right: track.left
-            anchors.rightMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
+        ColumnLayout {
+            spacing: Theme.spacingTiny / 2
+            Layout.alignment: Qt.AlignVCenter
 
             Text {
-                anchors.right: parent.right
+                Layout.alignment: Qt.AlignRight
                 text: control.text
                 color: Theme.text
                 font.pixelSize: Theme.bodySize
                 font.weight: Font.Medium
             }
             Text {
-                anchors.right: parent.right
-                width: Math.min(implicitWidth, 260)
-                text: control.detail
+                Layout.alignment: Qt.AlignRight
+                Layout.maximumWidth: Theme.switchCaptionWidth
+                visible: control.caption.length > 0
+                text: control.caption
                 color: Theme.mutedText
                 font.pixelSize: Theme.captionSize
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignRight
+            }
+        }
+
+        Rectangle {
+            Layout.alignment: Qt.AlignVCenter
+            implicitWidth: Theme.switchTrackWidth
+            implicitHeight: Theme.switchTrackHeight
+            radius: height / 2
+            color: control.isOn ? Theme.accent : Theme.raised
+            border.color: control.isOn ? Theme.accent : Theme.switchOffBorder
+            border.width: Theme.borderWidth
+            Behavior on color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
+
+            Rectangle {
+                width: Theme.switchKnobSize
+                height: Theme.switchKnobSize
+                radius: width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                x: control.isOn ? parent.width - width - Theme.switchKnobInset : Theme.switchKnobInset
+                color: control.isOn ? Theme.textOnAccent : Theme.mutedText
+                Behavior on x { NumberAnimation { duration: Theme.duration(Theme.fast); easing.type: Easing.OutCubic } }
             }
         }
     }

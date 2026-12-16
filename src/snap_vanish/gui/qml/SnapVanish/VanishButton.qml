@@ -4,42 +4,53 @@ import QtQuick.Controls
 AbstractButton {
     id: button
 
-    implicitWidth: 168
-    implicitHeight: 48
+    implicitWidth: Theme.vanishWidth
+    implicitHeight: Theme.vanishHeight
     hoverEnabled: true
+    focusPolicy: Qt.StrongFocus
     text: "Vanish"
-    Accessible.name: "Vanish now, same as a snap"
+    opacity: enabled ? 1 : Theme.disabledOpacity
+    Accessible.name: text
+    Accessible.description: enabled ? "Turns you to dust, same as a snap" : "Needs the camera"
 
     function ripple() {
-        rippleAnimation.restart()
+        if (!Theme.isReducedMotion)
+            rippleAnimation.restart()
+    }
+
+    function fillColor() {
+        if (pressed)
+            return Theme.accentPressed
+        if (hovered)
+            return Theme.accentHover
+        return Theme.accent
     }
 
     onClicked: ripple()
 
     Rectangle {
         id: ring
-        anchors.centerIn: parent
-        width: parent.width
-        height: parent.height
+        anchors.fill: parent
         radius: height / 2
         color: "transparent"
         border.color: Theme.accent
-        border.width: 2
+        border.width: Theme.rippleWidth
         opacity: 0
     }
 
     ParallelAnimation {
         id: rippleAnimation
-        NumberAnimation { target: ring; property: "scale"; from: 1; to: 1.35; duration: Theme.ripple; easing.type: Easing.OutCubic }
-        NumberAnimation { target: ring; property: "opacity"; from: 0.9; to: 0; duration: Theme.ripple; easing.type: Easing.OutCubic }
+        NumberAnimation { target: ring; property: "scale"; from: 1; to: Theme.rippleScale; duration: Theme.ripple; easing.type: Easing.OutCubic }
+        NumberAnimation { target: ring; property: "opacity"; from: Theme.rippleOpacity; to: 0; duration: Theme.ripple; easing.type: Easing.OutCubic }
     }
 
     background: Rectangle {
         radius: height / 2
-        color: button.pressed ? Theme.accentPressed : Theme.accent
-        scale: button.pressed ? 0.97 : 1
-        Behavior on scale { NumberAnimation { duration: Theme.fast } }
-        Behavior on color { ColorAnimation { duration: Theme.fast } }
+        color: button.fillColor()
+        scale: button.pressed && !Theme.isReducedMotion ? Theme.pressScale : 1
+        Behavior on scale { NumberAnimation { duration: Theme.duration(Theme.fast) } }
+        Behavior on color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
+        FocusRing { visible: button.visualFocus; cornerRadius: parent.radius }
     }
 
     contentItem: Text {

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Effects
 import QtMultimedia
 
@@ -7,25 +6,43 @@ Rectangle {
     id: panel
 
     property var status: ({})
-    readonly property bool isCameraOk: status.camera === "ok"
+    readonly property bool isStarting: status.camera === undefined
+    readonly property bool isStopped: (status.error || "").length > 0
+    readonly property bool isCameraOk: status.camera === "ok" && !isStopped
     readonly property var effectTitles: ({
-        "live": "Live",
+        "live": "On camera",
         "dissolving": "Dissolving",
         "gone": "Gone",
         "returning": "Returning"
     })
     readonly property alias videoSink: video.videoSink
-    signal setupRequested()
+    signal openLogRequested()
+
+    function overlayTitle() {
+        if (isStopped)
+            return "snap-vanish stopped"
+        if (isStarting)
+            return "Starting the camera"
+        return "Camera unavailable"
+    }
+
+    function overlayBody() {
+        if (isStopped)
+            return status.error
+        if (isStarting)
+            return ""
+        return status.cameraDetail || ""
+    }
 
     radius: Theme.radiusLarge
     color: Theme.surface
     border.color: Theme.border
-    border.width: 1
+    border.width: Theme.borderWidth
 
     VideoOutput {
         id: video
         anchors.fill: parent
-        anchors.margins: 1
+        anchors.margins: Theme.borderWidth
         fillMode: VideoOutput.PreserveAspectFit
         layer.enabled: true
         layer.effect: MultiEffect {
@@ -47,88 +64,65 @@ Rectangle {
             y: video.contentRect.y
             width: video.contentRect.width
             height: video.contentRect.height
-            radius: Theme.radiusLarge - 2
+            radius: Theme.radiusLarge - Theme.borderWidth * 2
         }
     }
 
-    Rectangle {
-        id: stateChip
+    OverlayChip {
         x: video.contentRect.x + Theme.spacing
         y: video.contentRect.y + video.contentRect.height - height - Theme.spacing
         visible: panel.isCameraOk
-        height: 28
-        width: stateRow.implicitWidth + 22
-        radius: height / 2
-        color: Theme.scrim
-
-        Row {
-            id: stateRow
-            anchors.centerIn: parent
-            spacing: 6
-
-            Rectangle {
-                width: 7
-                height: 7
-                radius: 3.5
-                anchors.verticalCenter: parent.verticalCenter
-                color: panel.status.effectState === "live" ? Theme.ok : Theme.accent
-            }
-            Text {
-                text: panel.effectTitles[panel.status.effectState] || ""
-                color: Theme.text
-                font.pixelSize: Theme.captionSize + 1
-                font.weight: Font.Medium
-            }
-        }
+        text: panel.effectTitles[panel.status.effectState] || ""
+        dotColor: panel.status.effectState === "live" ? Theme.ok : Theme.accent
     }
 
-    Text {
+    OverlayChip {
         x: video.contentRect.x + video.contentRect.width - width - Theme.spacing
         y: video.contentRect.y + Theme.spacing
         visible: panel.isCameraOk
-        text: (panel.status.cameraFps || 0) + " fps"
-        color: Theme.mutedText
-        font.pixelSize: Theme.captionSize
-        style: Text.Raised
-        styleColor: Theme.background
+        text: `${panel.status.cameraFps || 0} fps`
+        Accessible.name: `${panel.status.cameraFps || 0} frames a second`
     }
 
     Rectangle {
         anchors.fill: parent
-        anchors.margins: 1
+        anchors.margins: Theme.borderWidth
         radius: Theme.radiusLarge
-        color: Theme.scrim
+        color: panel.isStarting ? Theme.lightScrim : Theme.scrim
         opacity: panel.isCameraOk ? 0 : 1
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        Behavior on opacity { NumberAnimation { duration: Theme.duration(Theme.normal) } }
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: `${panel.overlayTitle()}. ${panel.overlayBody()}`
 
         Column {
             anchors.centerIn: parent
-            width: Math.min(parent.width - 48, 420)
+            width: Math.min(parent.width - Theme.spacingLarge * 2, Theme.overlayMaximumWidth)
             spacing: Theme.spacingSmall
 
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: panel.status.error ? "snap-vanish stopped" : "Camera unavailable"
+                text: panel.overlayTitle()
                 color: Theme.text
-                font.pixelSize: Theme.headingSize + 3
+                font.pixelSize: Theme.overlayTitleSize
                 font.weight: Font.DemiBold
             }
             Text {
                 width: parent.width
+                visible: text.length > 0
                 horizontalAlignment: Text.AlignHCenter
-                text: panel.status.cameraDetail || "Starting the camera"
+                text: panel.overlayBody()
                 color: Theme.mutedText
                 font.pixelSize: Theme.bodySize
                 wrapMode: Text.Wrap
             }
-            Item { width: 1; height: Theme.spacingSmall }
-            Button {
+            Item { width: 1; height: Theme.spacingSmall; visible: panel.isStopped }
+            SecondaryButton {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: !panel.status.error
-                text: "Open the setup guide"
-                onClicked: panel.setupRequested()
+                visible: panel.isStopped
+                text: "Open the log folder"
+                onClicked: panel.openLogRequested()
             }
         }
     }

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-Row {
+Column {
     id: chips
 
     property var profiles: []
@@ -9,50 +9,65 @@ Row {
     readonly property var titles: ({ "meet": "Meet", "teams": "Teams", "discord": "Discord", "zoom": "Zoom" })
     signal chosen(string name)
 
-    spacing: 6
+    spacing: Theme.spacingSmall
+    Accessible.role: Accessible.Grouping
+    Accessible.name: "Meeting app"
 
-    Repeater {
-        model: chips.profiles
+    Text {
+        text: "Meeting app"
+        color: Theme.mutedText
+        font.pixelSize: Theme.captionSize
+    }
 
-        AbstractButton {
-            id: chip
-            required property string modelData
-            readonly property bool isCurrent: modelData === chips.current
+    Row {
+        spacing: Theme.chipGap
 
-            implicitHeight: 34
-            implicitWidth: label.implicitWidth + 28
-            hoverEnabled: true
-            text: chips.titles[modelData] || modelData
-            Accessible.name: text + " profile"
-            Accessible.role: Accessible.RadioButton
-            Accessible.checked: isCurrent
-            onClicked: chips.chosen(modelData)
+        Repeater {
+            model: chips.profiles
 
-            function fillColor() {
-                if (isCurrent)
-                    return Theme.accentSoft
-                if (hovered)
-                    return Theme.raisedHover
-                return Theme.raised
-            }
+            AbstractButton {
+                id: chip
+                required property string modelData
+                readonly property bool isCurrent: modelData === chips.current
 
-            background: Rectangle {
-                radius: height / 2
-                color: chip.fillColor()
-                border.color: chip.isCurrent ? Theme.accent : Theme.border
-                border.width: 1
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
-                Behavior on border.color { ColorAnimation { duration: Theme.fast } }
-            }
+                implicitHeight: Theme.chipHeight
+                implicitWidth: label.implicitWidth + Theme.chipPadding * 2
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
+                Accessible.checkable: true
+                Accessible.checked: isCurrent
+                text: chips.titles[modelData] || modelData
+                Accessible.name: `${text} profile`
+                Accessible.role: Accessible.RadioButton
+                onClicked: chips.chosen(modelData)
 
-            contentItem: Text {
-                id: label
-                text: chip.text
-                color: chip.isCurrent ? Theme.accent : Theme.text
-                font.pixelSize: Theme.bodySize
-                font.weight: chip.isCurrent ? Font.DemiBold : Font.Normal
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+                function fillColor() {
+                    if (isCurrent)
+                        return Theme.accentSoft
+                    if (hovered)
+                        return Theme.raisedHover
+                    return Theme.raised
+                }
+
+                background: Rectangle {
+                    radius: height / 2
+                    color: chip.fillColor()
+                    border.color: chip.isCurrent ? Theme.accent : Theme.border
+                    border.width: Theme.borderWidth
+                    Behavior on color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
+                    Behavior on border.color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
+                    FocusRing { visible: chip.visualFocus; cornerRadius: parent.radius }
+                }
+
+                contentItem: Text {
+                    id: label
+                    text: chip.text
+                    color: chip.isCurrent ? Theme.accent : Theme.text
+                    font.pixelSize: Theme.bodySize
+                    font.weight: chip.isCurrent ? Font.DemiBold : Font.Normal
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
         }
     }

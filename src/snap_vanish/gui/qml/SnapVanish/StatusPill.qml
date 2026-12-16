@@ -7,24 +7,35 @@ AbstractButton {
     property string label
     property string linkState
     property string detail
+    property bool isActionable: false
+    property string previousState
 
-    implicitHeight: 32
-    implicitWidth: row.implicitWidth + 24
+    readonly property string stateWord: Theme.stateWords[linkState] || "checking"
+
+    implicitHeight: Theme.pillHeight
+    implicitWidth: row.implicitWidth + Theme.pillPadding * 2
     hoverEnabled: true
-    Accessible.name: label + ": " + detail
+    focusPolicy: isActionable ? Qt.StrongFocus : Qt.NoFocus
+    Accessible.name: `${label}: ${stateWord}. ${detail}`
+    Accessible.role: isActionable ? Accessible.Button : Accessible.StaticText
 
-    ToolTip.visible: hovered && detail.length > 0
-    ToolTip.delay: 300
+    ToolTip.visible: (hovered || visualFocus) && detail.length > 0
+    ToolTip.delay: Theme.tooltipDelay
     ToolTip.text: detail
 
-    onLinkStateChanged: pulse.restart()
+    onLinkStateChanged: {
+        if (previousState.length > 0 && !Theme.isReducedMotion)
+            pulse.restart()
+        previousState = linkState
+    }
 
     background: Rectangle {
         radius: height / 2
-        color: pill.hovered ? Theme.raisedHover : Theme.raised
+        color: pill.isActionable && pill.hovered ? Theme.raisedHover : Theme.raised
         border.color: Theme.border
-        border.width: 1
-        Behavior on color { ColorAnimation { duration: Theme.fast } }
+        border.width: Theme.borderWidth
+        Behavior on color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
+        FocusRing { visible: pill.visualFocus; cornerRadius: parent.radius }
     }
 
     contentItem: Item {
@@ -34,31 +45,39 @@ AbstractButton {
             spacing: Theme.spacingSmall
 
             Item {
-                width: 8
-                height: 8
+                width: Theme.statusDotSize
+                height: Theme.statusDotSize
                 anchors.verticalCenter: parent.verticalCenter
 
                 Rectangle {
                     id: halo
-                    anchors.centerIn: parent
-                    width: 8
-                    height: 8
-                    radius: 4
+                    anchors.fill: parent
+                    radius: width / 2
                     color: Theme.stateColor(pill.linkState)
                     opacity: 0
                 }
                 Rectangle {
                     anchors.fill: parent
-                    radius: 4
-                    color: Theme.stateColor(pill.linkState)
-                    Behavior on color { ColorAnimation { duration: Theme.normal } }
+                    radius: width / 2
+                    color: pill.linkState === "off" ? "transparent" : Theme.stateColor(pill.linkState)
+                    border.color: Theme.stateColor(pill.linkState)
+                    border.width: Theme.focusRingWidth
+                    Behavior on color { ColorAnimation { duration: Theme.duration(Theme.normal) } }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: Theme.stateGlyphs[pill.linkState] || ""
+                        color: Theme.background
+                        font.pixelSize: Theme.glyphSize
+                        font.weight: Font.Black
+                    }
                 }
             }
 
             Text {
                 text: pill.label
                 color: Theme.text
-                font.pixelSize: Theme.captionSize + 1
+                font.pixelSize: Theme.labelSize
                 font.weight: Font.Medium
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -67,7 +86,7 @@ AbstractButton {
 
     ParallelAnimation {
         id: pulse
-        NumberAnimation { target: halo; property: "scale"; from: 1; to: 3; duration: Theme.pulse; easing.type: Easing.OutCubic }
-        NumberAnimation { target: halo; property: "opacity"; from: 0.6; to: 0; duration: Theme.pulse; easing.type: Easing.OutCubic }
+        NumberAnimation { target: halo; property: "scale"; from: 1; to: Theme.pulseScale; duration: Theme.pulse; easing.type: Easing.OutCubic }
+        NumberAnimation { target: halo; property: "opacity"; from: Theme.pulseOpacity; to: 0; duration: Theme.pulse; easing.type: Easing.OutCubic }
     }
 }

@@ -9,7 +9,7 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.margins: Theme.spacingLarge
-        anchors.topMargin: Theme.spacingLarge + 12
+        anchors.topMargin: Theme.pageTopMargin
         spacing: Theme.spacingSmall
 
         Text {
@@ -17,6 +17,7 @@ Item {
             color: Theme.text
             font.pixelSize: Theme.titleSize
             font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
         }
         Text {
             text: "This page arrives in the next update."

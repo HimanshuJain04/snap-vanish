@@ -8,27 +8,32 @@ Rectangle {
     property var pages: []
     signal pageChosen(int index)
 
+    readonly property int logoParticleCount: 5
+
     implicitWidth: Theme.sidebarWidth
     color: Theme.surface
+    Accessible.role: Accessible.PageTabList
+    Accessible.name: "Pages"
 
     Rectangle {
         anchors.right: parent.right
-        width: 1
+        width: Theme.borderWidth
         height: parent.height
         color: Theme.border
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.topMargin: Theme.spacingLarge + 12
+        anchors.topMargin: Theme.pageTopMargin
         anchors.bottomMargin: Theme.spacing
         spacing: Theme.spacingSmall
 
         Item {
             Layout.alignment: Qt.AlignHCenter
             Layout.bottomMargin: Theme.spacing
-            implicitWidth: 34
-            implicitHeight: 34
+            implicitWidth: Theme.logoSize
+            implicitHeight: Theme.logoSize
+            Accessible.ignored: true
 
             Rectangle {
                 anchors.fill: parent
@@ -39,16 +44,17 @@ Rectangle {
                 }
             }
             Repeater {
-                model: 5
+                model: sidebar.logoParticleCount
                 Rectangle {
                     required property int index
-                    width: 3 + (index % 2)
+                    readonly property real step: Theme.logoSize / 8
+                    width: step * 0.75 + (index % 2)
                     height: width
                     radius: width / 2
                     color: Theme.textOnAccent
-                    opacity: 0.9 - index * 0.15
-                    x: 9 + index * 4
-                    y: 22 - index * 3
+                    opacity: 1 - (index + 1) / (sidebar.logoParticleCount + 1)
+                    x: step * 2 + index * step
+                    y: Theme.logoSize - step * 3 - index * step * 0.75
                 }
             }
         }

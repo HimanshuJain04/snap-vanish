@@ -1,3 +1,4 @@
+import QtQml
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -6,34 +7,53 @@ ApplicationWindow {
     id: window
 
     required property var bridge
-    property int currentPage: 0
+    property int currentPage: studioPage
+    readonly property int studioPage: 0
+    readonly property int backgroundsPage: 1
+    readonly property int settingsPage: 2
     readonly property int setupPage: 3
     readonly property var pages: [
         { "title": "Studio", "icon": "studio" },
         { "title": "Backgrounds", "icon": "backgrounds" },
         { "title": "Settings", "icon": "settings" },
-        { "title": "Setup guide", "icon": "setup" }
+        { "title": "Setup", "icon": "setup" }
     ]
 
-    width: 1200
-    height: 760
-    minimumWidth: 960
-    minimumHeight: 640
+    width: Theme.windowWidth
+    height: Theme.windowHeight
+    minimumWidth: Theme.minimumWindowWidth
+    minimumHeight: Theme.minimumWindowHeight
     visible: true
     title: "snap-vanish"
     color: Theme.background
 
-    component Page: Item {
-        id: pageItem
+    Binding {
+        target: Theme
+        property: "isReducedMotion"
+        value: window.bridge.isReducedMotion
+    }
+
+    component PageSlot: Item {
+        id: slot
         required property int pageIndex
         readonly property bool isShown: window.currentPage === pageIndex
+        anchors.fill: parent
         opacity: isShown ? 1 : 0
         visible: opacity > 0
         transform: Translate {
-            y: pageItem.isShown ? 0 : Theme.pageSlide
-            Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+            y: slot.isShown ? 0 : Theme.pageSlideDistance
+            Behavior on y { NumberAnimation { duration: Theme.duration(Theme.normal); easing.type: Easing.OutCubic } }
         }
-        Behavior on opacity { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Theme.duration(Theme.normal); easing.type: Easing.OutCubic } }
+    }
+
+    Instantiator {
+        model: window.pages.length
+        delegate: Shortcut {
+            required property int index
+            sequence: `Ctrl+${index + 1}`
+            onActivated: window.currentPage = index
+        }
     }
 
     RowLayout {
@@ -51,28 +71,20 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            Page {
-                pageIndex: 0
-                anchors.fill: parent
-                StudioPage {
-                    anchors.fill: parent
-                    bridge: window.bridge
-                    onSetupRequested: window.currentPage = window.setupPage
-                }
+            PageSlot {
+                pageIndex: window.studioPage
+                StudioPage { anchors.fill: parent; bridge: window.bridge }
             }
-            Page {
-                pageIndex: 1
-                anchors.fill: parent
+            PageSlot {
+                pageIndex: window.backgroundsPage
                 PlaceholderPage { anchors.fill: parent; title: "Backgrounds" }
             }
-            Page {
-                pageIndex: 2
-                anchors.fill: parent
+            PageSlot {
+                pageIndex: window.settingsPage
                 PlaceholderPage { anchors.fill: parent; title: "Settings" }
             }
-            Page {
-                pageIndex: 3
-                anchors.fill: parent
+            PageSlot {
+                pageIndex: window.setupPage
                 PlaceholderPage { anchors.fill: parent; title: "Setup guide" }
             }
         }
