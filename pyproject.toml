@@ -1,6 +1,6 @@
 [project]
 name = "snap-vanish"
-version = "0.1.0"
+version = "0.2.0"
 description = "Snap your fingers on camera and turn to dust in Meet, Zoom, Teams or Discord"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -21,6 +21,7 @@ snap-vanish = "snap_vanish.app:main"
 [dependency-groups]
 dev = [
     "mypy>=1.13",
+    "pyinstaller==6.22.3",
     "pytest>=8.3",
     "ruff>=0.8",
 ]

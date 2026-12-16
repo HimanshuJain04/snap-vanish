@@ -227,3 +227,5 @@ __marimo__/
 /backgrounds/
 /config.toml
 /last_profile
+
+!/packaging/snap-vanish.spec

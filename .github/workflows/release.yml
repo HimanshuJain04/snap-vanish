@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Check the tag matches the project version
+        run: |
+          version="$(uv run python -c 'import tomllib, sys; sys.stdout.write(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          test "$GITHUB_REF_NAME" = "v$version"
+      - name: Run the tests
+        run: uv run pytest -q
+      - name: Check types
+        run: uv run mypy
+      - name: Lint
+        run: uv run ruff check
+      - name: Build the app and the dmg
+        run: ./packaging/build_dmg.sh
+      - name: Launch the built app
+        run: ./packaging/smoke_test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: snap-vanish-dmg
+          path: dist/snap-vanish.dmg
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/release-notes.md
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: snap-vanish-dmg
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" snap-vanish.dmg --repo "$GITHUB_REPOSITORY" --title "snap-vanish $GITHUB_REF_NAME" --notes-file packaging/release-notes.md
