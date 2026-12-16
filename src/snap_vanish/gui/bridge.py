@@ -1,9 +1,10 @@
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import Property, QCameraPermission, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtMultimedia import QVideoSink
 
 from snap_vanish.engine import EngineFrame, EngineStatus
@@ -12,6 +13,19 @@ from snap_vanish.link_state import LinkState
 from snap_vanish.paths import LOG_DIRECTORY
 from snap_vanish.settings import PROFILE_NAMES, PROFILE_TITLES
 from snap_vanish.setup_checks import CheckResult
+
+SETUP_LINKS = {
+    "cameraPrivacy": "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera",
+    "obsDownload": "https://obsproject.com/download",
+    "extensions": "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
+}
+REQUIRED_CHECKS = ("camera", "obs", "extension")
+
+logger = logging.getLogger(__name__)
+
+
+class CheckScheduler(Protocol):
+    def refresh(self) -> None: ...
 
 
 class EngineCommands(Protocol):
@@ -51,9 +65,11 @@ class Bridge(QObject):
         warning: str = "",
         is_reduced_motion: bool = False,
         log_directory: Path = LOG_DIRECTORY,
+        check_scheduler: CheckScheduler | None = None,
     ) -> None:
         super().__init__()
         self._commands = commands
+        self._check_scheduler = check_scheduler
         self._is_reduced_motion = is_reduced_motion
         self._log_directory = log_directory
         self._status: dict[str, Any] = {}
@@ -73,6 +89,9 @@ class Bridge(QObject):
             self.snapped.emit()
         self._snap_count = frame.status.snap_count
 
+    def is_camera_working(self) -> bool:
+        return self._status.get("camera") == LinkState.OK.value
+
     def set_checks(self, checks: Mapping[str, CheckResult]) -> None:
         qml_checks = {
             name: {"state": result.state.value, "detail": result.detail}
@@ -91,6 +110,12 @@ class Bridge(QObject):
     def _get_warning(self) -> str:
         return self._warning
 
+    def _get_is_setup_needed(self) -> bool:
+        return any(
+            self._checks.get(name, {}).get("state") != LinkState.OK.value
+            for name in REQUIRED_CHECKS
+        )
+
     def _get_is_reduced_motion(self) -> bool:
         return self._is_reduced_motion
 
@@ -102,6 +127,7 @@ class Bridge(QObject):
     warning = Property(str, _get_warning, constant=True)
     profiles = Property(list, _get_profiles, constant=True)
     isReducedMotion = Property(bool, _get_is_reduced_motion, constant=True)
+    isSetupNeeded = Property(bool, _get_is_setup_needed, notify=checksChanged)
 
     @Slot()
     def vanish(self) -> None:
@@ -114,6 +140,25 @@ class Bridge(QObject):
     @Slot(bool)
     def setSending(self, is_sending: bool) -> None:
         self._commands.set_sending(is_sending)
+
+    @Slot(str)
+    def openLink(self, name: str) -> None:
+        link = SETUP_LINKS.get(name)
+        if link is None:
+            logger.warning("no setup link named %s", name)
+            return
+        QDesktopServices.openUrl(QUrl(link))
+
+    @Slot()
+    def requestCameraAccess(self) -> None:
+        application = QGuiApplication.instance()
+        if not isinstance(application, QGuiApplication):
+            return
+        application.requestPermission(QCameraPermission(), self, self._camera_answered)
+
+    def _camera_answered(self, permission: QCameraPermission) -> None:
+        if self._check_scheduler is not None:
+            self._check_scheduler.refresh()
 
     @Slot()
     def openLogFolder(self) -> None:

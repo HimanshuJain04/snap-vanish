@@ -159,3 +159,42 @@ def test_open_log_folder_opens_the_log_directory(
     bridge.openLogFolder()
 
     assert opened == [str(tmp_path)]
+
+
+@pytest.mark.parametrize(
+    ("states", "is_needed"),
+    [
+        ({"camera": "ok", "obs": "ok", "extension": "ok", "obsRunning": "warning"}, False),
+        ({"camera": "ok", "obs": "missing", "extension": "ok"}, True),
+        ({"camera": "warning", "obs": "ok", "extension": "ok"}, True),
+        ({"camera": "ok", "obs": "ok", "extension": "warning"}, True),
+    ],
+)
+def test_setup_is_needed_when_a_required_check_is_not_ok(
+    qt_application: QGuiApplication, states: dict[str, str], is_needed: bool
+) -> None:
+    bridge, _ = make_bridge()
+
+    bridge.set_checks(
+        {name: CheckResult(LinkState(state), "detail") for name, state in states.items()}
+    )
+
+    assert bridge.property("isSetupNeeded") is is_needed
+
+
+def test_open_link_opens_the_named_page(
+    qt_application: QGuiApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[str] = []
+
+    def record(url: QUrl) -> bool:
+        opened.append(url.toString())
+        return True
+
+    monkeypatch.setattr("snap_vanish.gui.bridge.QDesktopServices.openUrl", record)
+    bridge, _ = make_bridge()
+
+    bridge.openLink("obsDownload")
+    bridge.openLink("unknown")
+
+    assert opened == ["https://obsproject.com/download"]
