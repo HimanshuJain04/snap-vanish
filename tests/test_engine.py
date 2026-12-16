@@ -390,3 +390,22 @@ def test_unknown_profile_is_refused_before_it_reaches_the_engine(isolated_profil
 
     assert frame.status.profile == "meet"
     assert read_last_profile(isolated_profile) is None
+
+
+def test_timing_change_keeps_the_loaded_background(monkeypatch: pytest.MonkeyPatch) -> None:
+    harness = Harness([ScriptedCapture()])
+    harness.engine.step()
+    loads: list[str] = []
+    real_load = app.load_profile_background
+
+    def counting_load(name: str, settings: Settings) -> Image:
+        loads.append(name)
+        return real_load(name, settings)
+
+    monkeypatch.setattr("snap_vanish.engine.load_profile_background", counting_load)
+    timings = EffectTimings(gone_ms=7000)
+
+    harness.engine.apply_settings(Settings(width=WIDTH, height=HEIGHT, timings=timings))
+    harness.engine.step()
+
+    assert loads == []

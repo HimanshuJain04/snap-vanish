@@ -182,12 +182,14 @@ class Engine:
         self._state.is_vanish_requested = True
 
     def _apply_settings(self, settings: Settings) -> None:
-        background = load_profile_background(self._state.profile, settings)
         previous = self._settings
-        self._settings = settings
-        self._pipeline.background = background
-        self._state.timeline.timings = settings.timings
+        profile = self._state.profile
         is_new_size = (settings.width, settings.height) != (previous.width, previous.height)
+        is_new_background = settings.backgrounds.get(profile) != previous.backgrounds.get(profile)
+        if is_new_size or is_new_background:
+            self._pipeline.background = load_profile_background(profile, settings)
+        self._settings = settings
+        self._state.timeline.timings = settings.timings
         if is_new_size:
             self._restart_at_new_size()
         if is_new_size or settings.camera_index != previous.camera_index:
