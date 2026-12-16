@@ -1,9 +1,12 @@
 import logging
+import os
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import tomli_w
 
 from snap_vanish.camera import DEFAULT_HEIGHT, DEFAULT_WIDTH
 from snap_vanish.errors import SetupError
@@ -17,7 +20,15 @@ PROFILE_NAMES = ("meet", "teams", "discord", "zoom")
 CONFIG_PATH = DATA_DIRECTORY / "config.toml"
 LAST_PROFILE_PATH = DATA_DIRECTORY / "last_profile"
 TOP_LEVEL_KEYS = frozenset(
-    {"gone_seconds", "dissolve_seconds", "active_profile", "camera", "profiles"}
+    {
+        "gone_seconds",
+        "dissolve_seconds",
+        "return_seconds",
+        "active_profile",
+        "send_on_launch",
+        "camera",
+        "profiles",
+    }
 )
 CAMERA_KEYS = frozenset({"index", "width", "height"})
 MILLISECONDS_PER_SECOND = 1000
@@ -26,6 +37,7 @@ MAXIMUM_SECONDS = 600
 MAXIMUM_CAMERA_INDEX = 99
 MAXIMUM_WIDTH = 3840
 MAXIMUM_HEIGHT = 2160
+PARTIAL_SUFFIX = ".part"
 
 
 @dataclass(frozen=True)
@@ -38,6 +50,7 @@ class Settings:
     height: int = DEFAULT_HEIGHT
     backgrounds: Mapping[str, Path] = field(default_factory=dict)
     active_profile: str = PROFILE_NAMES[0]
+    send_on_launch: bool = True
 
 
 def load_settings(path: Path = CONFIG_PATH) -> Settings:
@@ -60,6 +73,9 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
                 path, document, "dissolve_seconds", defaults.timings.dissolve_ms
             ),
             gone_ms=read_milliseconds(path, document, "gone_seconds", defaults.timings.gone_ms),
+            return_ms=read_milliseconds(
+                path, document, "return_seconds", defaults.timings.return_ms
+            ),
         ),
         camera_index=read_integer(
             path, camera, "camera.index", defaults.camera_index, 0, MAXIMUM_CAMERA_INDEX
@@ -70,7 +86,32 @@ def load_settings(path: Path = CONFIG_PATH) -> Settings:
             name: read_picture_path(path, name, value) for name, value in profiles.items()
         },
         active_profile=read_profile_name(path, document, defaults.active_profile),
+        send_on_launch=read_boolean(path, document, "send_on_launch", defaults.send_on_launch),
     )
+
+
+def save_settings(settings: Settings, path: Path = CONFIG_PATH) -> None:
+    """Write every setting to `path` atomically; SetupError naming `path` if writing fails."""
+    document = {
+        "dissolve_seconds": settings.timings.dissolve_ms / MILLISECONDS_PER_SECOND,
+        "gone_seconds": settings.timings.gone_ms / MILLISECONDS_PER_SECOND,
+        "return_seconds": settings.timings.return_ms / MILLISECONDS_PER_SECOND,
+        "active_profile": settings.active_profile,
+        "send_on_launch": settings.send_on_launch,
+        "camera": {
+            "index": settings.camera_index,
+            "width": settings.width,
+            "height": settings.height,
+        },
+        "profiles": {name: str(picture) for name, picture in settings.backgrounds.items()},
+    }
+    partial = path.with_name(f"{path.name}{PARTIAL_SUFFIX}")
+    try:
+        partial.write_text(tomli_w.dumps(document), encoding="utf-8")
+        os.replace(partial, path)
+    except OSError as error:
+        partial.unlink(missing_ok=True)
+        raise SetupError(f"could not save settings to {path}: {error}") from error
 
 
 def reject_unknown_keys(
@@ -100,6 +141,13 @@ def read_milliseconds(path: Path, document: Mapping[str, Any], key: str, default
             f"{MAXIMUM_SECONDS}, got {seconds!r}"
         )
     return round(float(seconds) * MILLISECONDS_PER_SECOND)
+
+
+def read_boolean(path: Path, document: Mapping[str, Any], key: str, default: bool) -> bool:
+    value = document.get(key, default)
+    if not isinstance(value, bool):
+        raise SetupError(f"{path}: {key} must be true or false, got {value!r}")
+    return value
 
 
 def read_integer(

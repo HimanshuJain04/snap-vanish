@@ -9,6 +9,7 @@ dependencies = [
     "numpy>=2.0",
     "opencv-contrib-python>=4.10",
     "pyvirtualcam==0.15.0",
+    "tomli-w>=1.2.0",
 ]
 
 [project.scripts]
