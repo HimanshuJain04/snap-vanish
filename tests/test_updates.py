@@ -9,8 +9,10 @@ import pytest
 from snap_vanish.updates import (
     DMG_ASSET_NAME,
     LATEST_RELEASE_URL,
+    UNKNOWN_VERSION,
     CheckProblem,
     Release,
+    current_version,
     fetch_latest_release,
     find_newer_release,
     is_release_link,
@@ -170,3 +172,23 @@ def test_release_page_outside_this_repo_is_rejected() -> None:
 )
 def test_release_links_are_checked_by_their_parts(url: str, is_trusted: bool) -> None:
     assert is_release_link(url) is is_trusted
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/HimanshuJain04/snap-vanish/releases/%2e%2e/%2e%2e/%2e%2e/evil/a.dmg",
+        "https://github.com/HimanshuJain04/snap-vanish/releases/%2E%2E/x",
+    ],
+)
+def test_encoded_parent_segments_are_refused(url: str) -> None:
+    assert is_release_link(url) is False
+
+
+def test_a_metadata_error_degrades_to_an_unknown_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(name: str) -> str:
+        raise ValueError("bad metadata")
+
+    monkeypatch.setattr("snap_vanish.updates.metadata.version", broken)
+
+    assert current_version() == UNKNOWN_VERSION

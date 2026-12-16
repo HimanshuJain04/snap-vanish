@@ -63,7 +63,8 @@ def current_version() -> str:
     """The installed snap-vanish version, or UNKNOWN_VERSION when its metadata is missing."""
     try:
         return metadata.version(APPLICATION_NAME)
-    except metadata.PackageNotFoundError:
+    except (metadata.PackageNotFoundError, ValueError) as error:
+        logger.warning("cannot read the snap-vanish version: %s", error)
         return UNKNOWN_VERSION
 
 
@@ -129,11 +130,12 @@ def read_release(body: Any) -> Release | None:
 def is_release_link(url: str) -> bool:
     """True only for HTTPS links on github.com under this repository's releases."""
     parts = urllib.parse.urlsplit(url)
+    path = urllib.parse.unquote(parts.path)
     return (
         parts.scheme == RELEASES_SCHEME
         and parts.netloc == RELEASES_HOST
-        and parts.path.startswith(RELEASES_PATH_PREFIX)
-        and PARENT_SEGMENT not in parts.path.split("/")
+        and path.startswith(RELEASES_PATH_PREFIX)
+        and PARENT_SEGMENT not in path.split("/")
     )
 
 
