@@ -94,7 +94,7 @@ Item {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "1080p looks sharper but uses more processing, so older Macs may drop frames. Changing it restarts the camera for a moment."
+                    text: "1080p looks sharper but uses more processing, so older Macs may drop frames. While you send to meetings, changing it restarts that feed for a moment."
                     color: Theme.mutedText
                     font.pixelSize: Theme.captionSize
                     wrapMode: Text.Wrap

@@ -18,7 +18,7 @@ from snap_vanish.app import (
     render_frames,
     switch_profile,
 )
-from snap_vanish.camera import Image, open_camera, read_frame
+from snap_vanish.camera import FULL_HD_HEIGHT, FULL_HD_WIDTH, Image, open_camera, read_frame
 from snap_vanish.compositing import cover_resize
 from snap_vanish.errors import SetupError
 from snap_vanish.link_state import LinkState
@@ -192,7 +192,7 @@ class Engine:
         self._state.timeline.timings = settings.timings
         if is_new_size:
             self._restart_at_new_size()
-        if is_new_size or settings.camera_index != previous.camera_index:
+        if settings.camera_index != previous.camera_index:
             self._release_capture()
             self._next_camera_attempt = float("-inf")
 
@@ -225,10 +225,10 @@ class Engine:
             return None
         self._next_camera_attempt = self._now() + CAMERA_RETRY_SECONDS
         settings = self._settings
+        width = max(settings.width, FULL_HD_WIDTH)
+        height = max(settings.height, FULL_HD_HEIGHT)
         try:
-            self._capture = self._open_capture(
-                settings.camera_index, settings.width, settings.height
-            )
+            self._capture = self._open_capture(settings.camera_index, width, height)
         except SetupError as error:
             self._report_camera_problem(first_line(error))
         return self._capture
