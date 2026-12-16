@@ -1,0 +1,201 @@
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QGuiApplication
+
+from snap_vanish.compositing import BUNDLED_BACKGROUND_PATH
+from snap_vanish.errors import SetupError
+from snap_vanish.gui.preferences import Preferences
+from snap_vanish.settings import Settings
+from snap_vanish.timeline import EffectTimings
+
+
+class RecordingEngine:
+    def __init__(self) -> None:
+        self.applied: list[Settings] = []
+
+    def apply_settings(self, settings: Settings) -> None:
+        self.applied.append(settings)
+
+
+class Harness:
+    def __init__(self, tmp_path: Path, settings: Settings | None = None) -> None:
+        self.saved: list[Settings] = []
+        self.is_save_failing = False
+        self.engine = RecordingEngine()
+        self.library = tmp_path / "library"
+        self.toasts: list[str] = []
+        self.preferences = Preferences(
+            self.engine,
+            settings or Settings(),
+            save=self.save,
+            library=self.library,
+            camera_names=lambda: ["FaceTime HD Camera", "Desk View"],
+        )
+        self.preferences.toast.connect(self.toasts.append)
+
+    def save(self, settings: Settings) -> None:
+        if self.is_save_failing:
+            raise SetupError("could not save settings to config.toml: disk full")
+        self.saved.append(settings)
+
+
+def url_of(path: Path) -> str:
+    return QUrl.fromLocalFile(str(path)).toString()
+
+
+def write_picture(path: Path) -> Path:
+    cv2.imwrite(str(path), np.full((12, 16, 3), 90, dtype=np.uint8))
+    return path
+
+
+def test_bundled_clouds_come_first_and_cannot_be_removed(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+
+    pictures = harness.preferences.property("pictures")
+
+    assert pictures[0]["url"] == url_of(BUNDLED_BACKGROUND_PATH)
+    assert pictures[0]["isRemovable"] is False
+
+
+def test_import_adds_the_picture_and_uses_it_for_the_profile(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    source = write_picture(tmp_path / "beach.png")
+
+    harness.preferences.importPictures("zoom", [url_of(source)])
+
+    imported = harness.saved[-1].backgrounds["zoom"]
+    assert imported.parent == harness.library
+    assert harness.engine.applied[-1] == harness.saved[-1]
+    assert harness.preferences.property("backgroundByProfile")["zoom"] == url_of(imported)
+    assert len(harness.preferences.property("pictures")) == 2
+
+
+def test_import_bad_file_toasts_and_saves_nothing(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    source = tmp_path / "photo.heic"
+    source.write_bytes(b"heic")
+
+    harness.preferences.importPictures("meet", [url_of(source)])
+
+    assert harness.saved == []
+    assert "PNG or JPEG" in harness.toasts[-1]
+
+
+def test_set_background_saves_and_applies(qt_application: QGuiApplication, tmp_path: Path) -> None:
+    harness = Harness(tmp_path)
+    picture = write_picture(tmp_path / "office.png")
+
+    harness.preferences.setBackground("teams", url_of(picture))
+
+    assert harness.saved[-1].backgrounds == {"teams": picture}
+    assert harness.engine.applied[-1].backgrounds == {"teams": picture}
+
+
+def test_choosing_the_clouds_returns_the_profile_to_the_default(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    picture = write_picture(tmp_path / "office.png")
+    harness = Harness(tmp_path, Settings(backgrounds={"teams": picture}))
+
+    harness.preferences.setBackground("teams", url_of(BUNDLED_BACKGROUND_PATH))
+
+    assert harness.saved[-1].backgrounds == {}
+
+
+def test_remove_used_picture_clears_profile(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    source = write_picture(tmp_path / "beach.png")
+    harness.preferences.importPictures("zoom", [url_of(source)])
+    imported = harness.saved[-1].backgrounds["zoom"]
+
+    harness.preferences.removePicture(url_of(imported))
+
+    assert not imported.exists()
+    assert harness.saved[-1].backgrounds == {}
+
+
+def test_remove_bundled_picture_is_refused(qt_application: QGuiApplication, tmp_path: Path) -> None:
+    harness = Harness(tmp_path)
+
+    harness.preferences.removePicture(url_of(BUNDLED_BACKGROUND_PATH))
+
+    assert BUNDLED_BACKGROUND_PATH.is_file()
+    assert harness.toasts
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "expected"),
+    [
+        ("dissolveSeconds", 2.5, Settings(timings=EffectTimings(dissolve_ms=2500))),
+        ("goneSeconds", 8, Settings(timings=EffectTimings(gone_ms=8000))),
+        ("returnSeconds", 1.2, Settings(timings=EffectTimings(return_ms=1200))),
+        ("height", 1080, Settings(width=1920, height=1080)),
+        ("cameraIndex", 1, Settings(camera_index=1)),
+        ("sendOnLaunch", False, Settings(should_send_on_launch=False)),
+    ],
+)
+def test_update_setting_saves_and_applies(
+    qt_application: QGuiApplication, tmp_path: Path, key: str, value: object, expected: Settings
+) -> None:
+    harness = Harness(tmp_path)
+
+    harness.preferences.updateSetting(key, value)
+
+    assert harness.saved == [expected]
+    assert harness.engine.applied == [expected]
+    assert harness.preferences.property("settings")[key] == value
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("goneSeconds", 0),
+        ("dissolveSeconds", 60),
+        ("height", 480),
+        ("cameraIndex", 7),
+        ("sendOnLaunch", "yes"),
+        ("unknown", 1),
+    ],
+)
+def test_update_setting_rejects_bad_values(
+    qt_application: QGuiApplication, tmp_path: Path, key: str, value: object
+) -> None:
+    harness = Harness(tmp_path)
+
+    harness.preferences.updateSetting(key, value)
+
+    assert harness.saved == []
+    assert harness.engine.applied == []
+    assert harness.toasts
+
+
+def test_failed_save_toasts_and_keeps_the_old_settings(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    harness.is_save_failing = True
+
+    harness.preferences.updateSetting("goneSeconds", 8)
+
+    assert harness.engine.applied == []
+    assert harness.preferences.property("settings")["goneSeconds"] == 5
+    assert "disk full" in harness.toasts[-1]
+
+
+def test_camera_names_and_limits_reach_qml(qt_application: QGuiApplication, tmp_path: Path) -> None:
+    preferences = Harness(tmp_path).preferences
+
+    assert preferences.property("cameraNames") == ["FaceTime HD Camera", "Desk View"]
+    assert preferences.property("limits")["goneSeconds"]["maximum"] == 15
