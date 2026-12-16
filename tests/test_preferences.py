@@ -197,5 +197,36 @@ def test_failed_save_toasts_and_keeps_the_old_settings(
 def test_camera_names_and_limits_reach_qml(qt_application: QGuiApplication, tmp_path: Path) -> None:
     preferences = Harness(tmp_path).preferences
 
-    assert preferences.property("cameraNames") == ["FaceTime HD Camera", "Desk View"]
+    assert [option["title"] for option in preferences.property("cameraOptions")] == [
+        "FaceTime HD Camera",
+        "Desk View",
+    ]
     assert preferences.property("limits")["goneSeconds"]["maximum"] == 15
+
+
+def test_imported_pictures_show_without_their_content_hash(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    harness = Harness(tmp_path)
+    source = write_picture(tmp_path / "beach-house.png")
+
+    harness.preferences.importPictures("meet", [url_of(source)])
+
+    assert harness.preferences.property("pictures")[1]["name"] == "beach-house"
+
+
+def test_obs_virtual_camera_is_not_offered_as_an_input(
+    qt_application: QGuiApplication, tmp_path: Path
+) -> None:
+    preferences = Preferences(
+        RecordingEngine(),
+        Settings(),
+        save=lambda settings: None,
+        library=tmp_path,
+        camera_names=lambda: ["MacBook Camera", "OBS Virtual Camera", "Desk Camera"],
+    )
+
+    assert preferences.property("cameraOptions") == [
+        {"value": 0, "title": "MacBook Camera"},
+        {"value": 2, "title": "Desk Camera"},
+    ]

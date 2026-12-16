@@ -6,7 +6,7 @@ from typing import Any, Protocol, TypeGuard
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtMultimedia import QMediaDevices
 
-from snap_vanish.backgrounds import import_picture, list_pictures, remove_picture
+from snap_vanish.backgrounds import display_name, import_picture, list_pictures, remove_picture
 from snap_vanish.compositing import (
     BACKGROUNDS_DIRECTORY,
     BUNDLED_BACKGROUND_PATH,
@@ -15,6 +15,7 @@ from snap_vanish.compositing import (
 from snap_vanish.errors import SetupError
 from snap_vanish.settings import MILLISECONDS_PER_SECOND, PROFILE_NAMES, Settings, save_settings
 from snap_vanish.timeline import EffectTimings
+from snap_vanish.virtual_camera import OBS_VIRTUAL_CAMERA_NAME
 
 SECONDS_STEP = 0.1
 SECONDS_LIMITS = {
@@ -131,8 +132,8 @@ class Preferences(QObject):
             height = int(value)
             return replace(self._settings, width=WIDTH_BY_HEIGHT[height], height=height)
         if key == "cameraIndex":
-            camera_count = max(1, len(self._camera_names))
-            if not is_number(value) or not 0 <= int(value) < camera_count:
+            camera_indexes = [option["value"] for option in self._get_camera_options()]
+            if not is_number(value) or int(value) not in camera_indexes:
                 raise ValueError(f"There is no camera number {value}")
             return replace(self._settings, camera_index=int(value))
         if key == "sendOnLaunch":
@@ -177,7 +178,7 @@ class Preferences(QObject):
             "isRemovable": False,
         }
         imported = [
-            {"url": url_of(path), "name": path.stem, "isRemovable": True}
+            {"url": url_of(path), "name": display_name(path), "isRemovable": True}
             for path in list_pictures(self._library)
         ]
         return [bundled, *imported]
@@ -188,8 +189,12 @@ class Preferences(QObject):
             for name in PROFILE_NAMES
         }
 
-    def _get_camera_names(self) -> list[str]:
-        return self._camera_names
+    def _get_camera_options(self) -> list[dict[str, Any]]:
+        return [
+            {"value": index, "title": name}
+            for index, name in enumerate(self._camera_names)
+            if name != OBS_VIRTUAL_CAMERA_NAME
+        ]
 
     def _get_limits(self) -> dict[str, dict[str, float]]:
         return {
@@ -200,5 +205,5 @@ class Preferences(QObject):
     settings = Property(dict, _get_settings, notify=settingsChanged)
     pictures = Property(list, _get_pictures, notify=picturesChanged)
     backgroundByProfile = Property(dict, _get_background_by_profile, notify=settingsChanged)
-    cameraNames = Property(list, _get_camera_names, constant=True)
+    cameraOptions = Property(list, _get_camera_options, constant=True)
     limits = Property(dict, _get_limits, constant=True)

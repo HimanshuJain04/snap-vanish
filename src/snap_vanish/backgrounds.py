@@ -1,4 +1,5 @@
 import logging
+import re
 import shutil
 from pathlib import Path
 
@@ -13,6 +14,7 @@ logger = logging.getLogger(__name__)
 PICTURE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg"})
 HASH_PREFIX_LENGTH = 8
 UNREADABLE_PICTURE_MESSAGE = "Use a PNG or JPEG picture"
+CONTENT_HASH_SUFFIX = re.compile(rf"-[0-9a-f]{{{HASH_PREFIX_LENGTH}}}$")
 
 
 def list_pictures(directory: Path = BACKGROUNDS_DIRECTORY) -> list[Path]:
@@ -21,6 +23,11 @@ def list_pictures(directory: Path = BACKGROUNDS_DIRECTORY) -> list[Path]:
         return []
     pictures = [path for path in directory.iterdir() if path.suffix.lower() in PICTURE_SUFFIXES]
     return sorted(pictures, key=lambda path: path.stat().st_mtime, reverse=True)
+
+
+def display_name(picture: Path) -> str:
+    """The picture's name as the user gave it, without the content hash the library adds."""
+    return CONTENT_HASH_SUFFIX.sub("", picture.stem)
 
 
 def import_picture(source: Path, directory: Path = BACKGROUNDS_DIRECTORY) -> Path:
