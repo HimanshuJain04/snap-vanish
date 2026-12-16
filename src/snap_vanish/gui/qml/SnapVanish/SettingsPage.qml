@@ -29,6 +29,8 @@ Item {
         Accessible.role: Accessible.Heading
     }
 
+    onVisibleChanged: if (visible) preferences.refreshCameras()
+
     FocusScroller {
         flickable: scroller.contentItem
         window: page.Window.window
@@ -54,6 +56,7 @@ Item {
                     Layout.fillWidth: true
                     visible: page.preferences.cameraOptions.length > 0
                     isWrapping: true
+                    accessibleName: "Camera"
                     options: page.preferences.cameraOptions
                     current: page.settings.cameraIndex
                     onChosen: (index) => page.preferences.updateSetting("cameraIndex", index)
@@ -83,6 +86,7 @@ Item {
 
                 ChoiceChips {
                     Layout.fillWidth: true
+                    accessibleName: "Resolution"
                     options: page.resolutionOptions
                     current: page.settings.height
                     onChosen: (height) => page.preferences.updateSetting("height", height)

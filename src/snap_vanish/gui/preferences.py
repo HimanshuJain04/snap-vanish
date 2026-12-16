@@ -90,6 +90,7 @@ class Preferences(QObject):
 
     settingsChanged = Signal()
     picturesChanged = Signal()
+    cameraOptionsChanged = Signal()
     toast = Signal(str, bool)
 
     def __init__(
@@ -106,6 +107,7 @@ class Preferences(QObject):
         self._settings = settings
         self._save = save
         self._library = library
+        self._list_camera_names = camera_names
         self._camera_names = camera_names()
         self._default_picture = default_picture
         self._pending_removal: Path | None = None
@@ -163,9 +165,10 @@ class Preferences(QObject):
         picture = self._pending_removal
         if picture is None:
             return
-        users = self._profiles_using_removed
+        backgrounds = self._settings.backgrounds
+        users = [name for name in self._profiles_using_removed if name not in backgrounds]
         if users:
-            restored = dict(self._settings.backgrounds) | dict.fromkeys(users, picture)
+            restored = dict(backgrounds) | dict.fromkeys(users, picture)
             if not self._commit(replace(self._settings, backgrounds=restored)):
                 return
         self._pending_removal = None
@@ -183,6 +186,13 @@ class Preferences(QObject):
         except SetupError as error:
             self.picturesChanged.emit()
             self.toast.emit(str(error), False)
+
+    @Slot()
+    def refreshCameras(self) -> None:
+        names = self._list_camera_names()
+        if names != self._camera_names:
+            self._camera_names = names
+            self.cameraOptionsChanged.emit()
 
     @Slot(str, str)
     def setBackground(self, profile: str, url: str) -> None:
@@ -307,5 +317,5 @@ class Preferences(QObject):
     settings = Property(dict, _get_settings, notify=settingsChanged)
     pictures = Property(list, _get_pictures, notify=picturesChanged)
     backgroundByProfile = Property(dict, _get_background_by_profile, notify=settingsChanged)
-    cameraOptions = Property(list, _get_camera_options, constant=True)
+    cameraOptions = Property(list, _get_camera_options, notify=cameraOptionsChanged)
     limits = Property(dict, _get_limits, constant=True)
