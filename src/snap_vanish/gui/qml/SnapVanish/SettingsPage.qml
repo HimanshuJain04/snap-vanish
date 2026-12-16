@@ -53,6 +53,7 @@ Item {
                 ChoiceChips {
                     Layout.fillWidth: true
                     visible: page.preferences.cameraOptions.length > 0
+                    isWrapping: true
                     options: page.preferences.cameraOptions
                     current: page.settings.cameraIndex
                     onChosen: (index) => page.preferences.updateSetting("cameraIndex", index)

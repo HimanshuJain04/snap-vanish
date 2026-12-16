@@ -7,15 +7,16 @@ Column {
     property string label
     property var options: []
     property var current
+    property bool isWrapping: false
     signal chosen(var value)
 
     readonly property real labelBlockHeight: labelText.visible ? labelText.height + spacing : 0
     readonly property bool hasCurrent: options.some((option) => option.value === current)
 
     function choose(index) {
-        const option = options[(index + options.length) % options.length]
-        chosen(option.value)
-        const chip = repeater.itemAt((index + options.length) % options.length)
+        const wrapped = (index + options.length) % options.length
+        chosen(options[wrapped].value)
+        const chip = layout.item ? layout.item.chipAt(wrapped) : null
         if (chip)
             chip.forceActiveFocus(Qt.TabFocusReason)
     }
@@ -32,62 +33,82 @@ Column {
         font.pixelSize: Theme.captionSize
     }
 
-    Row {
-        spacing: Theme.chipGap
+    Loader {
+        id: layout
+        width: chips.isWrapping ? chips.width : implicitWidth
+        sourceComponent: chips.isWrapping ? wrappingRow : singleRow
+    }
 
-        Repeater {
-            id: repeater
-            model: chips.options
+    Component {
+        id: singleRow
+        Row {
+            function chipAt(index) { return rowRepeater.itemAt(index) }
+            spacing: Theme.chipGap
+            Repeater { id: rowRepeater; model: chips.options; delegate: chipDelegate }
+        }
+    }
 
-            AbstractButton {
-                id: chip
-                required property int index
-                required property var modelData
-                readonly property bool isCurrent: modelData.value === chips.current
+    Component {
+        id: wrappingRow
+        Flow {
+            function chipAt(index) { return flowRepeater.itemAt(index) }
+            width: chips.width
+            spacing: Theme.chipGap
+            Repeater { id: flowRepeater; model: chips.options; delegate: chipDelegate }
+        }
+    }
 
-                implicitHeight: Theme.chipHeight
-                implicitWidth: label.implicitWidth + Theme.chipPadding * 2
-                hoverEnabled: true
-                focusPolicy: Qt.StrongFocus
-                activeFocusOnTab: isCurrent || (!chips.hasCurrent && index === 0)
-                text: modelData.title
-                Keys.onRightPressed: chips.choose(index + 1)
-                Keys.onDownPressed: chips.choose(index + 1)
-                Keys.onLeftPressed: chips.choose(index - 1)
-                Keys.onUpPressed: chips.choose(index - 1)
-                Accessible.name: text
-                Accessible.role: Accessible.RadioButton
-                Accessible.checkable: true
-                Accessible.checked: isCurrent
-                onClicked: chips.chosen(modelData.value)
+    Component {
+        id: chipDelegate
 
-                function fillColor() {
-                    if (isCurrent)
-                        return Theme.accentSoft
-                    if (hovered)
-                        return Theme.raisedHover
-                    return Theme.raised
-                }
+        AbstractButton {
+            id: chip
+            required property int index
+            required property var modelData
+            readonly property bool isCurrent: modelData.value === chips.current
 
-                background: Rectangle {
-                    radius: height / 2
-                    color: chip.fillColor()
-                    border.color: chip.isCurrent ? Theme.accent : Theme.border
-                    border.width: Theme.borderWidth
-                    Behavior on color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
-                    Behavior on border.color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
-                    FocusRing { visible: chip.visualFocus; cornerRadius: parent.radius }
-                }
+            implicitHeight: Theme.chipHeight
+            implicitWidth: label.implicitWidth + Theme.chipPadding * 2
+            hoverEnabled: true
+            focusPolicy: Qt.StrongFocus
+            activeFocusOnTab: isCurrent || (!chips.hasCurrent && index === 0)
+            text: modelData.title
+            Keys.onRightPressed: chips.choose(index + 1)
+            Keys.onDownPressed: chips.choose(index + 1)
+            Keys.onLeftPressed: chips.choose(index - 1)
+            Keys.onUpPressed: chips.choose(index - 1)
+            Accessible.name: text
+            Accessible.role: Accessible.RadioButton
+            Accessible.checkable: true
+            Accessible.checked: isCurrent
+            onClicked: chips.chosen(modelData.value)
 
-                contentItem: Text {
-                    id: label
-                    text: chip.text
-                    color: chip.isCurrent ? Theme.accent : Theme.text
-                    font.pixelSize: Theme.bodySize
-                    font.weight: chip.isCurrent ? Font.DemiBold : Font.Normal
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+            function fillColor() {
+                if (isCurrent)
+                    return Theme.accentSoft
+                if (hovered)
+                    return Theme.raisedHover
+                return Theme.raised
+            }
+
+            background: Rectangle {
+                radius: height / 2
+                color: chip.fillColor()
+                border.color: chip.isCurrent ? Theme.accent : Theme.border
+                border.width: Theme.borderWidth
+                Behavior on color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
+                Behavior on border.color { ColorAnimation { duration: Theme.duration(Theme.fast) } }
+                FocusRing { visible: chip.visualFocus; cornerRadius: parent.radius }
+            }
+
+            contentItem: Text {
+                id: label
+                text: chip.text
+                color: chip.isCurrent ? Theme.accent : Theme.text
+                font.pixelSize: Theme.bodySize
+                font.weight: chip.isCurrent ? Font.DemiBold : Font.Normal
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
             }
         }
     }
