@@ -113,7 +113,10 @@ def test_unknown_current_version_offers_nothing() -> None:
 
 @pytest.mark.parametrize(
     "download_url",
-    ["https://evil.example.com/snap-vanish.dmg", "http://github.com/HimanshuJain04/snap-vanish/x.dmg"],
+    [
+        "https://evil.example.com/snap-vanish.dmg",
+        "http://github.com/HimanshuJain04/snap-vanish/x.dmg",
+    ],
 )
 def test_links_outside_this_repo_releases_are_ignored(download_url: str) -> None:
     body = release_json(assets=[{"name": DMG_ASSET_NAME, "browser_download_url": download_url}])

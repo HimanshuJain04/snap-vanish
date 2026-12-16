@@ -20,6 +20,7 @@ from snap_vanish.errors import SetupError
 from snap_vanish.gui.bridge import Bridge
 from snap_vanish.gui.checks import CheckRunner, grade_camera_permission
 from snap_vanish.gui.preferences import Preferences
+from snap_vanish.gui.updates import Updates
 from snap_vanish.gui.worker import EngineWorker
 from snap_vanish.hands import HandTracker
 from snap_vanish.paths import APPLICATION_NAME, LOG_DIRECTORY
@@ -83,12 +84,14 @@ def load_settings_for_app(path: Path = CONFIG_PATH) -> tuple[Settings, str]:
         return Settings(), f"{error}. {CONFIG_FALLBACK_NOTE}"
 
 
-def create_window(engine: QQmlApplicationEngine, bridge: Bridge, preferences: Preferences) -> bool:
+def create_window(
+    engine: QQmlApplicationEngine, bridge: Bridge, preferences: Preferences, updates: Updates
+) -> bool:
     """Load the main window into `engine`; False when QML failed to load."""
     if QQuickStyle.name() != CONTROLS_STYLE:
         QQuickStyle.setStyle(CONTROLS_STYLE)
     engine.addImportPath(str(QML_IMPORT_DIRECTORY))
-    engine.setInitialProperties({"bridge": bridge, "preferences": preferences})
+    engine.setInitialProperties({"bridge": bridge, "preferences": preferences, "updates": updates})
     engine.loadFromModule(QML_MODULE, QML_MAIN_TYPE)
     return bool(engine.rootObjects())
 
@@ -153,14 +156,17 @@ def run(arguments: argparse.Namespace, application: QGuiApplication) -> int:
         checks.updated.connect(bridge.set_checks)
         stack.callback(checks.shutdown)
         preferences = Preferences(engine, settings)
+        updates = Updates()
+        stack.callback(updates.shutdown)
         worker = EngineWorker(engine)
         worker.frameReady.connect(lambda: show_latest(worker, bridge))
         qml_engine = QQmlApplicationEngine()
-        if not create_window(qml_engine, bridge, preferences):
+        if not create_window(qml_engine, bridge, preferences, updates):
             logger.error("the window failed to load; see the QML errors above")
             return EXIT_SETUP_FAILED
         worker.start()
         checks.start()
+        updates.check()
         exit_code = application.exec()
         preferences.finishRemoval()
         close_window(qml_engine)
