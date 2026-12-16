@@ -9,7 +9,8 @@ from snap_vanish.paths import DATA_DIRECTORY
 from snap_vanish.segment import Mask
 
 BUNDLED_BACKGROUND_PATH = Path(__file__).resolve().parent / "assets" / "clouds.png"
-LOCAL_BACKGROUND_PATH = DATA_DIRECTORY / "backgrounds" / "default.png"
+BACKGROUNDS_DIRECTORY = DATA_DIRECTORY / "backgrounds"
+LOCAL_BACKGROUND_PATH = BACKGROUNDS_DIRECTORY / "default.png"
 MASK_BACKGROUND_BELOW = 0.3
 MASK_PERSON_ABOVE = 0.7
 GUIDE_DOWNSCALE = 2
