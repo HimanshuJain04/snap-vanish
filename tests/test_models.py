@@ -82,3 +82,20 @@ def test_packaged_app_reports_a_missing_model_instead_of_downloading(
 
     with pytest.raises(SetupError, match="reinstall"):
         ensure_model(HAND_LANDMARKER, tmp_path)
+
+
+def test_packaged_app_reports_a_damaged_model_and_keeps_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("snap_vanish.models.is_packaged", lambda: True)
+
+    def refuse_download(model: object, destination: Path) -> None:
+        raise AssertionError("a packaged app must not download models")
+
+    monkeypatch.setattr("snap_vanish.models.download", refuse_download)
+    damaged = tmp_path / HAND_LANDMARKER.filename
+    damaged.write_bytes(b"not the real model")
+
+    with pytest.raises(SetupError, match="reinstall"):
+        ensure_model(HAND_LANDMARKER, tmp_path)
+    assert damaged.read_bytes() == b"not the real model"
