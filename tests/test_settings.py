@@ -208,3 +208,11 @@ def test_save_leaves_old_file_when_write_fails(
         save_settings(Settings(), path)
     assert path.read_text(encoding="utf-8") == "gone_seconds = 4\n"
     assert list(tmp_path.iterdir()) == [path]
+
+
+def test_last_profile_is_saved_into_a_missing_folder(tmp_path: Path) -> None:
+    path = tmp_path / "Application Support" / "snap-vanish" / "last_profile"
+
+    save_last_profile(path, "zoom")
+
+    assert choose_profile(None, Settings(), path) == "zoom"

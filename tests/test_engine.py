@@ -1,5 +1,5 @@
+import logging
 import threading
-import time
 from pathlib import Path
 
 import cv2
@@ -265,7 +265,6 @@ def test_new_timings_shorten_the_next_effect() -> None:
     harness.engine.apply_settings(Settings(width=WIDTH, height=HEIGHT, timings=timings))
     harness.engine.vanish()
     harness.engine.step()
-    time.sleep(0.01)
     frame = harness.engine.step()
 
     assert frame.status.effect_state is EffectState.GONE
@@ -299,7 +298,6 @@ def test_new_size_while_camera_is_lost_resizes_the_preview() -> None:
 def test_unexpected_error_reports_a_stopped_engine_and_releases() -> None:
     capture = ScriptedCapture()
     harness = Harness([capture])
-    harness.engine.set_sending(True)
 
     class ExplodingTracker:
         def track(self, frame_bgr: Image, timestamp_ms: int) -> list[Hand]:
@@ -370,3 +368,14 @@ def test_close_twice_is_safe() -> None:
     harness.engine.close()
 
     assert harness.outputs[0].is_closed
+
+
+def test_camera_problem_is_logged_once_not_every_retry(caplog: pytest.LogCaptureFixture) -> None:
+    harness = Harness([])
+
+    with caplog.at_level(logging.WARNING, logger="snap_vanish.engine"):
+        for _ in range(3):
+            harness.engine.step()
+            harness.clock.seconds += 2.1
+
+    assert len(caplog.records) == 1

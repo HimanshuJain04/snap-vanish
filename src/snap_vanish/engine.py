@@ -51,7 +51,7 @@ class Capture(Protocol):
 
 @dataclass(frozen=True)
 class EngineStatus:
-    """`error` is empty while the engine runs, and says why once it has stopped."""
+    """`error` is empty while the engine runs and non-empty once an error has stopped it."""
 
     camera: LinkState
     camera_detail: str
@@ -79,11 +79,7 @@ def first_line(error: Exception) -> str:
 
 
 class Engine:
-    """The vanish effect, one frame per `step`.
-
-    The command methods are safe from any thread. `step`, `run` and `close` belong to the one
-    thread that runs the engine.
-    """
+    """The vanish effect, one frame per step; commands are thread-safe, step/run/close are not."""
 
     def __init__(
         self,
@@ -145,10 +141,7 @@ class Engine:
         return EngineFrame(self._preview, self._status(LinkState.OK))
 
     def run(self, stop: threading.Event, on_frame: Callable[[EngineFrame], None]) -> None:
-        """Step until `stop` is set, handing each frame to `on_frame`; always closes at the end.
-
-        An unexpected error ends the loop with one last frame whose status carries `error`.
-        """
+        """Step until `stop` is set; an unexpected error ends with one frame carrying `error`."""
         try:
             self._loop(stop, on_frame)
         except Exception:
