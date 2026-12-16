@@ -303,7 +303,7 @@ def test_new_timings_shorten_the_next_effect() -> None:
 
 
 def test_new_size_mid_dissolve_returns_live_at_the_new_size() -> None:
-    harness = Harness([ScriptedCapture(), ScriptedCapture()])
+    harness = Harness([ScriptedCapture()])
     harness.engine.set_sending(True)
     harness.engine.step()
     harness.engine.vanish()
