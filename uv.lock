@@ -658,6 +658,7 @@ name = "snap-vanish"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
+    { name = "certifi" },
     { name = "mediapipe" },
     { name = "numpy" },
     { name = "opencv-contrib-python" },
@@ -676,6 +677,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "certifi", specifier = ">=2024.2.2" },
     { name = "mediapipe", specifier = "==1.4.0" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "opencv-contrib-python", specifier = ">=4.10" },
