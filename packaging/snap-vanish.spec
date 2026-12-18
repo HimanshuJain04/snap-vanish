@@ -60,6 +60,7 @@ if missing_models:
     raise SystemExit(f"missing models, run `uv run python -m snap_vanish.models`: {missing_models}")
 datas += [(str(path), MODELS_FOLDER_NAME) for path in model_files]
 datas += collect_data_files("mediapipe")
+datas += collect_data_files("certifi")
 datas += copy_metadata("snap-vanish")
 
 analysis = Analysis(

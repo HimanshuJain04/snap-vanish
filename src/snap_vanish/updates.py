@@ -2,6 +2,7 @@ import http.client
 import json
 import logging
 import re
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -10,6 +11,8 @@ from dataclasses import dataclass
 from enum import Enum
 from importlib import metadata
 from typing import Any, Protocol
+
+import certifi
 
 from snap_vanish.paths import APPLICATION_NAME
 
@@ -76,7 +79,8 @@ def parse_version(text: str) -> tuple[int, ...] | None:
 
 
 def open_url(request: urllib.request.Request, timeout: float) -> Response:
-    response: Response = urllib.request.urlopen(request, timeout=timeout)
+    context = ssl.create_default_context(cafile=certifi.where())
+    response: Response = urllib.request.urlopen(request, timeout=timeout, context=context)
     return response
 
 
