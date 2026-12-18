@@ -3,7 +3,39 @@ import numpy as np
 import pytest
 
 from snap_vanish import segment
-from snap_vanish.segment import PersonSegmenter
+from snap_vanish.segment import PersonSegmenter, smooth
+
+
+def test_smooth_returns_current_on_the_first_frame() -> None:
+    current = np.full((4, 4), 0.8, dtype=np.float32)
+
+    assert smooth(None, current) is current
+
+
+def test_smooth_resets_when_the_frame_size_changes() -> None:
+    previous = np.zeros((4, 4), dtype=np.float32)
+    current = np.ones((2, 2), dtype=np.float32)
+
+    assert smooth(previous, current) is current
+
+
+def test_smooth_blends_previous_and_current() -> None:
+    previous = np.ones((2, 2), dtype=np.float32)
+    current = np.zeros((2, 2), dtype=np.float32)
+
+    blended = smooth(previous, current, weight=0.5)
+
+    assert blended.dtype == np.float32
+    np.testing.assert_allclose(blended, 0.5)
+
+
+def test_smooth_attenuates_a_single_frame_spike() -> None:
+    steady = np.zeros((2, 2), dtype=np.float32)
+    spike = np.ones((2, 2), dtype=np.float32)
+
+    attenuated = smooth(steady, spike, weight=0.5)
+
+    assert float(attenuated.max()) < 1.0
 
 
 def test_mask_matches_frame_size_and_range() -> None:

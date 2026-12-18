@@ -12,6 +12,14 @@ from snap_vanish.models import SELFIE_MULTICLASS_SEGMENTER, ensure_model
 Mask = NDArray[np.float32]
 
 BACKGROUND_CATEGORY = 0
+MASK_SMOOTHING = 0.5
+
+
+def smooth(previous: Mask | None, current: Mask, weight: float = MASK_SMOOTHING) -> Mask:
+    """`weight` of `current`, the rest of `previous`; `current` on the first or a resized frame."""
+    if previous is None or previous.shape != current.shape:
+        return current
+    return np.asarray(weight * current + (1.0 - weight) * previous, dtype=np.float32)
 
 
 def create_segmenter(delegate: Any) -> Any:
@@ -35,6 +43,7 @@ class PersonSegmenter:
 
     def __init__(self) -> None:
         self._segmenter: Any = create_segmenter(mp.tasks.BaseOptions.Delegate.CPU)
+        self._smoothed: Mask | None = None
 
     def __enter__(self) -> Self:
         return self
@@ -53,4 +62,6 @@ class PersonSegmenter:
         image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
         result = self._segmenter.segment_for_video(image, timestamp_ms)
         background = np.squeeze(result.confidence_masks[BACKGROUND_CATEGORY].numpy_view())
-        return np.asarray(1.0 - background, dtype=np.float32)
+        person = np.asarray(1.0 - background, dtype=np.float32)
+        self._smoothed = smooth(self._smoothed, person)
+        return self._smoothed
